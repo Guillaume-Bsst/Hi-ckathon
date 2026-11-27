@@ -103,6 +103,7 @@ class EmotionModel:
         for k, (tr, va) in enumerate(folds):
             for j in range(len(TARGETS)):
                 model = self.boost.regressor().fit(X[tr], y[tr, j], eval_set=[(X[va], y[va, j])], verbose=False)
+                model.set_params(device="cpu")
                 oof[va, j] = model.predict(X[va])
                 best_rounds[k, j] = model.best_iteration + 1
             print(f"  boost fold {k}: {format_report(report(y[va], oof[va]))}", flush=True)
