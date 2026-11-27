@@ -1,0 +1,14 @@
+# Contest data is confidential: never commit it
+data/
+*.csv
+*.xlsx
+*.parquet
+*.feather
+*.npy
+*.npz
+artifacts/
+submissions/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
