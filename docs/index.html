@@ -173,9 +173,10 @@
 <section id="method">
   <h2>5. How we measure it</h2>
   <div class="card" id="method-text">
-    <p>Our model is trained from scratch on the provided speeches: no pre-trained language model. A ridge regression on
-      word and character n-grams reads the text, and gradient-boosted trees combine its output with the 214 companion
-      measures, the date, the parliament and the topic. Every number on this page is computed out of sample.</p>
+    <p>Our model is trained from scratch on the provided speeches: no pre-trained language model. Two text readers, a
+      ridge regression on word and character n-grams and a small transformer with its own tokenizer, feed
+      gradient-boosted trees that also see the 214 companion measures, the date, the parliament and the topic. Every
+      number on this page is computed out of sample, and the whole model trains in about an hour on one GPU.</p>
   </div>
   <div class="card" id="explain-card" hidden>
     <h3>What drives the prediction?</h3>
