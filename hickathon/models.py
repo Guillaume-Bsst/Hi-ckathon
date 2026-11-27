@@ -19,6 +19,17 @@ from .text import GpuRidge, TextVectorizer
 TEXT_PRED_COLS = [f"ridge_{t.split('_')[0]}" for t in TARGETS]
 
 
+def release_gpu_memory() -> None:
+    """Hand the memory cached by PyTorch back to the driver, so that XGBoost can allocate its own."""
+    import gc
+
+    import torch
+
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
 def _device() -> str:
     import torch
 
@@ -136,6 +147,7 @@ class EmotionModel:
             neural_oof = self.neural_stage.fit_oof(texts, X_tab, y, folds)
             print(f"neural stage done ({time.time() - t0:.0f}s): {format_report(report(y, neural_oof))}", flush=True)
         self.stage_oof = {"text": text_oof, "neural": neural_oof}
+        release_gpu_memory()
         X = self._design(X_tab, text_oof, neural_oof)
         oof = np.zeros_like(y, dtype=np.float32)
         best_rounds = np.zeros((self.n_folds, len(TARGETS)), dtype=int)

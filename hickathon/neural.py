@@ -179,6 +179,8 @@ class NeuralStage:
             state, _ = self._train_one(ids, tab, y, np.arange(len(y)), np.array([], dtype=int), device)
             self.models = [state]
             print("  neural refit on all rows done", flush=True)
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
         return oof
 
     def predict(self, texts: list[str], tab: np.ndarray, device: str | None = None) -> np.ndarray:
