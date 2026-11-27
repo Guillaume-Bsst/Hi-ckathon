@@ -139,14 +139,24 @@
       Orange is above the chamber's own average, blue below.</p>
   </div>
   <div class="card">
+    <h3>Theme by year</h3>
+    <div class="controls">
+      <label>Parliament</label><select id="map-source"></select>
+      <label>Measure</label><div class="seg" data-target="map-emotion"></div>
+    </div>
+    <div id="chart-map" class="chart" style="height:440px"></div>
+    <p class="note">Each cell: emotion of the speeches on a theme that year, minus the mean of all policy speeches of the chamber that year (cells with
+      fewer than 30 speeches are empty). Hover for the number of speeches.</p>
+  </div>
+  <div class="card">
     <h3>Rising beyond the topic</h3>
     <div class="controls">
       <label>Parliament</label><select id="rising-source"></select>
       <label>Measure</label><div class="seg" data-target="rising-emotion"></div>
     </div>
     <div id="chart-rising" class="chart" style="height:380px"></div>
-    <p class="note">Change per decade of a theme's emotion relative to everything said in the same chamber the same
-      year (bars: 95% interval). A positive value means the theme became more charged than the rest of the debate.</p>
+    <p class="note">Change per decade of a theme's emotion relative to the other policy debates of the same chamber the
+      same year (bars: 95% interval). A positive value means the theme became more charged than the rest of the debate.</p>
   </div>
 </section>
 
@@ -200,7 +210,7 @@
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const ORDER = ["assemblee", "senat", "uk_commons", "us_congress", "italy"];
 const EMOTIONS = ["valence", "arousal"];
-const state = { "explain-emotion": "arousal", "eff-emotion": "arousal", "trend-emotion": "arousal", "theme-emotion": "arousal", "rising-emotion": "arousal" };
+const state = { "map-emotion": "arousal", "explain-emotion": "arousal", "eff-emotion": "arousal", "trend-emotion": "arousal", "theme-emotion": "arousal", "rising-emotion": "arousal" };
 let D = {};
 
 function baseLayout(extra = {}) {
@@ -312,6 +322,25 @@ function drawThemes() {
   }], baseLayout({ margin: { l: 200, r: 20, t: 10, b: 60 }, yaxis: { autorange: "reversed" } }), CONFIG);
 }
 
+function drawMap() {
+  const e = state["map-emotion"];
+  const s = document.getElementById("map-source").value;
+  const rows = D.theme_years.filter(r => r.source === s);
+  const themes = Object.keys(D.meta.themes);
+  const years = [...new Set(rows.map(r => r.year))].sort((a, b) => a - b);
+  const key = (t, y) => t + "|" + y;
+  const idx = new Map(rows.map(r => [key(r.main_theme, r.year), r]));
+  const z = themes.map(t => years.map(y => { const r = idx.get(key(t, y)); return r ? r[e + "_rel"] : null; }));
+  const n = themes.map(t => years.map(y => { const r = idx.get(key(t, y)); return r ? r.n : 0; }));
+  const m = Math.max(...z.flat().filter(v => v !== null).map(Math.abs));
+  Plotly.react("chart-map", [{
+    type: "heatmap", z, x: years, y: themes.map(t => D.meta.themes[t]), customdata: n, zmin: -m, zmax: m, xgap: 1, ygap: 2,
+    colorscale: [[0, css("--div-neg")], [0.5, css("--div-mid")], [1, css("--div-pos")]],
+    hovertemplate: "%{y} · %{x}<br>" + e + " vs chamber that year: %{z:+.4f}<br>%{customdata} speeches<extra></extra>",
+    colorbar: { thickness: 10, outlinewidth: 0, tickfont: { size: 11 } },
+  }], baseLayout({ margin: { l: 200, r: 20, t: 10, b: 40 }, yaxis: { autorange: "reversed" }, xaxis: { dtick: 2 } }), CONFIG);
+}
+
 function drawRising() {
   const e = state["rising-emotion"];
   const s = document.getElementById("rising-source").value;
@@ -322,7 +351,7 @@ function drawRising() {
     marker: { color: rows.map(r => r[e + "_slope_per_decade"] >= 0 ? css("--div-pos") : css("--div-neg")) },
     customdata: rows.map(r => r.n), hovertemplate: "%{y}<br>%{x:+.4f} per decade<br>%{customdata} speeches<extra></extra>",
   }], baseLayout({ margin: { l: 200, r: 30, t: 10, b: 40 }, showlegend: false,
-    xaxis: { title: { text: e + " change per decade, beyond the chamber's yearly mean" }, gridcolor: css("--grid"), zerolinecolor: css("--text-muted") } }), CONFIG);
+    xaxis: { title: { text: e + " change per decade, relative to the other themes" }, gridcolor: css("--grid"), zerolinecolor: css("--text-muted") } }), CONFIG);
 }
 
 function drawTheatre() {
@@ -358,7 +387,7 @@ function fillSelect(id, sources, onChange) {
 }
 
 async function main() {
-  const names = ["meta", "trends", "parliaments", "themes", "rising", "theatre"];
+  const names = ["meta", "trends", "parliaments", "themes", "rising", "theatre", "theme_years"];
   const loaded = await Promise.all(names.map(n => fetch(`data/${n}.json`).then(r => r.json())));
   names.forEach((n, i) => D[n] = loaded[i]);
   D.model = await fetch("data/model.json").then(r => r.ok ? r.json() : null).catch(() => null);
@@ -368,6 +397,8 @@ async function main() {
   segmented("eff-emotion", drawEffects); drawEffects(); drawTranscription();
   segmented("trend-emotion", drawTrends); drawTrends();
   segmented("theme-emotion", drawThemes); drawThemes();
+  fillSelect("map-source", ORDER.filter(s => D.theme_years.some(r => r.source === s)), drawMap);
+  segmented("map-emotion", drawMap); drawMap();
   fillSelect("rising-source", ORDER.filter(s => D.rising.some(r => r.source === s)), drawRising);
   segmented("rising-emotion", drawRising); drawRising();
   fillSelect("theatre-source", ORDER.filter(s => D.theatre.some(r => r.source === s)), drawTheatre); drawTheatre();

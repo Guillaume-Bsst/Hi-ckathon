@@ -74,14 +74,13 @@ def themes_by_parliament(df: pl.DataFrame) -> dict:
 def rising_themes(df: pl.DataFrame) -> dict:
     """Trend of each theme's emotion beyond the topic itself.
 
-    For every speech we subtract the mean emotion of its (parliament, year): what remains is how much more
-    emotional the theme is than everything else said in the same chamber that year. We then fit a slope
+    For every themed speech we subtract the mean emotion of the themed speeches of its (parliament, year): what
+    remains is how much more emotional the theme is than the other policy debates of the same chamber that year. We then fit a slope
     per decade on that residual, per theme and parliament.
     """
-    d = df.drop_nulls("year")
+    d = df.drop_nulls("year").filter(pl.col("main_theme") != "none")
     for e in EMOTIONS:
         d = d.with_columns((pl.col(e) - pl.col(e).mean().over("source", "year")).alias(f"{e}_resid"))
-    d = d.filter(pl.col("main_theme") != "none")
     rows = []
     for (src, th), g in d.group_by("source", "main_theme"):
         if g.height < 500 or g["year"].n_unique() < 6:
@@ -98,6 +97,15 @@ def rising_themes(df: pl.DataFrame) -> dict:
             rec[f"{e}_slope_se"] = float(se)
         rows.append(rec)
     return to_records(pl.DataFrame(rows).sort("source", "main_theme"))
+
+
+def themes_by_year(df: pl.DataFrame) -> dict:
+    """Theme x year map per chamber: emotion of a theme minus the mean of all themed speeches that year, and counts."""
+    d = df.drop_nulls("year").filter(pl.col("main_theme") != "none")
+    for e in EMOTIONS:
+        d = d.with_columns((pl.col(e) - pl.col(e).mean().over("source", "year")).alias(f"{e}_rel"))
+    agg = d.group_by("source", "main_theme", "year").agg([pl.col(f"{e}_rel").mean() for e in EMOTIONS] + [pl.len().alias("n")])
+    return to_records(agg.filter(pl.col("n") >= 30).sort("source", "main_theme", "year"))
 
 
 def theatre(df: pl.DataFrame) -> dict:
@@ -129,6 +137,7 @@ def main() -> None:
         "parliaments": parliaments(df),
         "themes": themes_by_parliament(df),
         "rising": rising_themes(df),
+        "theme_years": themes_by_year(df),
         "theatre": theatre(df),
     }
     for k, v in results.items():
