@@ -14,4 +14,5 @@ $PY analysis/build_corpus.py --emotion model --model artifacts/final.joblib --oo
 $PY analysis/robustness.py
 $PY analysis/run_analysis.py
 $PY analysis/make_figures.py
-(cd paper && tectonic paper.tex && tectonic whitebook.tex)
+$PY analysis/write_results_tex.py
+(cd paper && ${TECTONIC:-tectonic} -X compile paper.tex && ${TECTONIC:-tectonic} -X compile whitebook.tex)
