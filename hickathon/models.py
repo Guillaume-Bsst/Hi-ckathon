@@ -19,6 +19,12 @@ from .text import GpuRidge, TextVectorizer
 TEXT_PRED_COLS = [f"ridge_{t.split('_')[0]}" for t in TARGETS]
 
 
+def _device() -> str:
+    import torch
+
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
 def make_folds(n: int, n_folds: int, seed: int) -> list[tuple[np.ndarray, np.ndarray]]:
     """Shuffled K-fold: the test set is a random split of the same periods and parliaments."""
     return list(KFold(n_folds, shuffle=True, random_state=seed).split(np.arange(n)))
@@ -81,7 +87,7 @@ class BoostParams:
             n_estimators=n_estimators or self.n_estimators, learning_rate=self.learning_rate,
             max_depth=self.max_depth, min_child_weight=self.min_child_weight, subsample=self.subsample,
             colsample_bytree=self.colsample_bytree, reg_lambda=self.reg_lambda, tree_method="hist",
-            device="cuda", early_stopping_rounds=self.early_stopping_rounds if early_stopping else None,
+            device=_device(), early_stopping_rounds=self.early_stopping_rounds if early_stopping else None,
             eval_metric="rmse",
         )
 

@@ -1,34 +1,58 @@
 """Text representations learned from scratch on the training speeches (no pre-trained model)."""
 
+import os
+
 import numpy as np
 import scipy.sparse as sp
-from sklearn.feature_extraction.text import TfidfVectorizer
+from joblib import Parallel, delayed
+from sklearn.feature_extraction.text import HashingVectorizer, TfidfTransformer
 
 
 class TextVectorizer:
-    """Word (1-2 grams) and character (2-5 grams) TF-IDF, stacked into one sparse matrix."""
+    """Word (1-2 grams) and character (2-5 grams) TF-IDF, hashed into 2 x 2^20 columns.
 
-    def __init__(self, word_features: int = 300_000, char_features: int = 300_000, min_df: int = 3):
-        self.word = TfidfVectorizer(
-            ngram_range=(1, 2), max_features=word_features, min_df=min_df,
-            sublinear_tf=True, lowercase=True, dtype=np.float32,
-            token_pattern=r"(?u)\b\w+\b|[!?…]",
-        )
-        self.char = TfidfVectorizer(
-            analyzer="char_wb", ngram_range=(2, 5), max_features=char_features, min_df=min_df,
-            sublinear_tf=True, lowercase=False, dtype=np.float32,
-        )
+    Hashing needs no vocabulary, so counting runs in parallel over chunks of speeches; only the IDF weights are
+    learned on the training texts.
+    """
+
+    def __init__(self, n_features: int = 2**20, n_jobs: int | None = None, chunk_size: int = 20_000):
+        self.n_features = n_features
+        self.n_jobs = n_jobs
+        self.chunk_size = chunk_size
+        self.tfidf = TfidfTransformer(sublinear_tf=True)
+
+    def _hashers(self) -> tuple[HashingVectorizer, HashingVectorizer]:
+        word = HashingVectorizer(ngram_range=(1, 2), n_features=self.n_features, alternate_sign=False, norm=None,
+                                 lowercase=True, token_pattern=r"(?u)\b\w+\b|[!?…]", dtype=np.float32)
+        char = HashingVectorizer(analyzer="char_wb", ngram_range=(2, 5), n_features=self.n_features,
+                                 alternate_sign=False, norm=None, lowercase=False, dtype=np.float32)
+        return word, char
+
+    def _counts(self, texts) -> sp.csr_matrix:
+        texts = list(texts)
+        word, char = self._hashers()
+
+        def chunk(part):
+            return sp.hstack([word.transform(part), char.transform(part)], format="csr")
+
+        parts = [texts[i : i + self.chunk_size] for i in range(0, len(texts), self.chunk_size)]
+        n_jobs = self.n_jobs or min(12, os.cpu_count() or 1)
+        if len(parts) == 1 or n_jobs == 1:
+            return chunk(texts)
+        return sp.vstack(Parallel(n_jobs=n_jobs)(delayed(chunk)(p) for p in parts), format="csr")
 
     def fit(self, texts) -> "TextVectorizer":
-        self.word.fit(texts)
-        self.char.fit(texts)
+        self.tfidf.fit(self._counts(texts))
         return self
 
     def transform(self, texts) -> sp.csr_matrix:
-        return sp.hstack([self.word.transform(texts), self.char.transform(texts)], format="csr")
+        if hasattr(self, "word"):  # model saved with the earlier vocabulary-based vectorizer
+            return sp.hstack([self.word.transform(texts), self.char.transform(texts)], format="csr")
+        return self.tfidf.transform(self._counts(texts)).astype(np.float32)
 
     def fit_transform(self, texts) -> sp.csr_matrix:
-        return self.fit(texts).transform(texts)
+        counts = self._counts(texts)
+        return self.tfidf.fit(counts).transform(counts).astype(np.float32)
 
 
 class GpuRidge:
