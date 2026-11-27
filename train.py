@@ -24,6 +24,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--n-rows", type=int, default=None, help="train on the first rows only (quick checks)")
     p.add_argument("--folds", type=int, default=5)
     p.add_argument("--no-text", action="store_true", help="skip the TF-IDF ridge stage")
+    p.add_argument("--neural", action="store_true", help="add the from-scratch transformer stage (GPU)")
+    p.add_argument("--neural-epochs", type=int, default=4)
     p.add_argument("--no-submission", action="store_true", help="do not predict the test set")
     return p.parse_args()
 
@@ -37,12 +39,16 @@ def main() -> None:
     y = data.load_targets(args.targets, train.get_column(ID))
     print(f"train: {train.shape}, targets: {y.shape}", flush=True)
 
-    model = EmotionModel(use_text=not args.no_text, n_folds=args.folds)
+    model = EmotionModel(use_text=not args.no_text, use_neural=args.neural, neural_epochs=args.neural_epochs,
+                         n_folds=args.folds)
     oof = model.fit(train, y)
 
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
     model.save(ARTIFACTS_DIR / f"{args.name}.joblib")
     np.save(ARTIFACTS_DIR / f"{args.name}_oof.npy", oof)
+    for stage, pred in model.stage_oof.items():
+        if pred is not None:
+            np.save(ARTIFACTS_DIR / f"{args.name}_{stage}_oof.npy", pred)
     (ARTIFACTS_DIR / f"{args.name}_cv.json").write_text(json.dumps(model.cv_scores, indent=2))
 
     if not args.no_submission:

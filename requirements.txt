@@ -8,3 +8,5 @@ xgboost
 catboost
 scipy
 matplotlib
+tokenizers
+torch

@@ -13,6 +13,7 @@ from sklearn.model_selection import KFold
 from .config import TARGETS, TEXT
 from .features import add_engineered, tabular_columns, to_matrix
 from .metrics import format_report, report
+from .neural import NeuralStage
 from .text import TextVectorizer
 
 TEXT_PRED_COLS = [f"ridge_{t.split('_')[0]}" for t in TARGETS]
@@ -74,17 +75,20 @@ class EmotionModel:
     """Full pipeline from a raw dataframe to (valence, arousal) predictions."""
 
     use_text: bool = True
+    use_neural: bool = False
+    neural_epochs: int = 4
     n_folds: int = 5
     seed: int = 2026
     boost: BoostParams = field(default_factory=BoostParams)
     text_stage: TextStage | None = None
+    neural_stage: NeuralStage | None = None
     boosters: list = field(default_factory=list)
     columns: list[str] = field(default_factory=list)
     cv_scores: dict = field(default_factory=dict)
+    stage_oof: dict = field(default_factory=dict, repr=False)
 
-    def _design(self, df: pl.DataFrame, text_preds: np.ndarray | None) -> np.ndarray:
-        X = to_matrix(df, self.columns)
-        return X if text_preds is None else np.hstack([X, text_preds])
+    def _design(self, X: np.ndarray, *stage_preds: np.ndarray | None) -> np.ndarray:
+        return np.hstack([X] + [p for p in stage_preds if p is not None])
 
     def fit(self, df: pl.DataFrame, y: np.ndarray) -> np.ndarray:
         """Cross-validate the whole stack, then refit it on all rows. Returns out-of-fold predictions."""
@@ -97,7 +101,14 @@ class EmotionModel:
             self.text_stage = TextStage()
             text_oof = self.text_stage.fit_oof(df.get_column(TEXT).to_list(), y, folds)
             print(f"text stage done ({time.time() - t0:.0f}s): {format_report(report(y, text_oof))}", flush=True)
-        X = self._design(df, text_oof)
+        X_tab = to_matrix(df, self.columns)
+        neural_oof = None
+        if self.use_neural:
+            self.neural_stage = NeuralStage(epochs=self.neural_epochs, seed=self.seed)
+            neural_oof = self.neural_stage.fit_oof(df.get_column(TEXT).to_list(), X_tab, y, folds)
+            print(f"neural stage done ({time.time() - t0:.0f}s): {format_report(report(y, neural_oof))}", flush=True)
+        self.stage_oof = {"text": text_oof, "neural": neural_oof}
+        X = self._design(X_tab, text_oof, neural_oof)
         oof = np.zeros_like(y, dtype=np.float32)
         best_rounds = np.zeros((self.n_folds, len(TARGETS)), dtype=int)
         for k, (tr, va) in enumerate(folds):
@@ -118,14 +129,19 @@ class EmotionModel:
 
     def predict(self, df: pl.DataFrame) -> np.ndarray:
         df = add_engineered(df)
-        text_preds = self.text_stage.predict(df.get_column(TEXT).to_list()) if self.use_text else None
-        X = self._design(df, text_preds)
+        texts = df.get_column(TEXT).to_list()
+        X_tab = to_matrix(df, self.columns)
+        text_preds = self.text_stage.predict(texts) if self.use_text else None
+        neural_preds = self.neural_stage.predict(texts, X_tab) if self.use_neural else None
+        X = self._design(X_tab, text_preds, neural_preds)
         for b in self.boosters:
             b.set_params(device="cpu")
         return np.column_stack([b.predict(X) for b in self.boosters]).astype(np.float32)
 
     def save(self, path) -> None:
+        oof, self.stage_oof = self.stage_oof, {}
         joblib.dump(self, path, compress=3)
+        self.stage_oof = oof
 
     @staticmethod
     def load(path) -> "EmotionModel":
