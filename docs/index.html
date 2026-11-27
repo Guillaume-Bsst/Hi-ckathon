@@ -167,6 +167,13 @@
       word and character n-grams reads the text, and gradient-boosted trees combine its output with the 214 companion
       measures, the date, the parliament and the topic. Every number on this page is computed out of sample.</p>
   </div>
+  <div class="card" id="explain-card" hidden>
+    <h3>What drives the prediction?</h3>
+    <div class="controls"><label>Measure</label><div class="seg" data-target="explain-emotion"></div></div>
+    <div id="chart-explain" class="chart" style="height:360px"></div>
+    <p class="note">Mean absolute SHAP contribution of each family of inputs to the final model, on 20,000 training
+      speeches. The larger the bar, the more the family moves the predicted score.</p>
+  </div>
 </section>
 
 <section id="limits">
@@ -193,7 +200,7 @@
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const ORDER = ["assemblee", "senat", "uk_commons", "us_congress", "italy"];
 const EMOTIONS = ["valence", "arousal"];
-const state = { "eff-emotion": "arousal", "trend-emotion": "arousal", "theme-emotion": "arousal", "rising-emotion": "arousal" };
+const state = { "explain-emotion": "arousal", "eff-emotion": "arousal", "trend-emotion": "arousal", "theme-emotion": "arousal", "rising-emotion": "arousal" };
 let D = {};
 
 function baseLayout(extra = {}) {
@@ -336,6 +343,14 @@ function drawTheatre() {
     yaxis: { title: { text: "× the chamber average" }, gridcolor: css("--grid"), rangemode: "tozero" } }), CONFIG);
 }
 
+function drawExplain() {
+  const rows = D.explain[state["explain-emotion"]].families.slice().sort((a, b) => a.mean_abs_shap - b.mean_abs_shap);
+  Plotly.react("chart-explain", [{ type: "bar", orientation: "h", y: rows.map(r => r.family), x: rows.map(r => r.mean_abs_shap),
+    marker: { color: css("--accent") }, hovertemplate: "%{y}<br>mean |SHAP|: %{x:.4f}<extra></extra>" }],
+    baseLayout({ margin: { l: 330, r: 20, t: 10, b: 40 }, showlegend: false,
+      xaxis: { title: { text: "mean |SHAP| (target units)" }, gridcolor: css("--grid") } }), CONFIG);
+}
+
 function fillSelect(id, sources, onChange) {
   const el = document.getElementById(id);
   el.innerHTML = sources.map(s => `<option value="${s}">${label(s)}</option>`).join("");
@@ -347,6 +362,8 @@ async function main() {
   const loaded = await Promise.all(names.map(n => fetch(`data/${n}.json`).then(r => r.json())));
   names.forEach((n, i) => D[n] = loaded[i]);
   D.model = await fetch("data/model.json").then(r => r.ok ? r.json() : null).catch(() => null);
+  D.explain = await fetch("data/explain.json").then(r => r.ok ? r.json() : null).catch(() => null);
+  if (D.explain) { document.getElementById("explain-card").hidden = false; segmented("explain-emotion", drawExplain); drawExplain(); }
   tiles();
   segmented("eff-emotion", drawEffects); drawEffects(); drawTranscription();
   segmented("trend-emotion", drawTrends); drawTrends();
