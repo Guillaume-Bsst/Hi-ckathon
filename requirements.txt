@@ -1,0 +1,10 @@
+numpy
+pandas
+polars
+pyarrow
+scikit-learn
+lightgbm
+xgboost
+catboost
+scipy
+matplotlib
