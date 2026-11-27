@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Full pipeline once the training targets are available:
+#   bash run_all.sh data/y_train.csv
+# 1. main model (text + neural + boosting), 2. transcription-blind ablation, 3. analysis, 4. figures and paper.
+set -euo pipefail
+TARGETS=${1:?usage: bash run_all.sh <targets.csv>}
+PY=${PYTHON:-python}
+export OMP_NUM_THREADS=${OMP_NUM_THREADS:-12}
+
+$PY train.py --targets "$TARGETS" --name final --neural
+$PY train.py --targets "$TARGETS" --name blind --neural --transcription-blind --no-submission
+$PY analysis/build_corpus.py --emotion model --model artifacts/final.joblib --oof artifacts/final_oof.npy
+$PY analysis/run_analysis.py
+$PY analysis/make_figures.py
+(cd paper && tectonic paper.tex && tectonic whitebook.tex)

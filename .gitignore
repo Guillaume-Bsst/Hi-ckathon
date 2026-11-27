@@ -18,3 +18,4 @@ paper/*.aux
 paper/*.log
 paper/*.out
 predictions.csv
+paper/figures/*.png
