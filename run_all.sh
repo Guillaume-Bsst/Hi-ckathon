@@ -9,7 +9,9 @@ export OMP_NUM_THREADS=${OMP_NUM_THREADS:-12}
 
 $PY train.py --targets "$TARGETS" --name final --neural
 $PY train.py --targets "$TARGETS" --name blind --neural --transcription-blind --no-submission
-$PY analysis/build_corpus.py --emotion model --model artifacts/final.joblib --oof artifacts/final_oof.npy
+$PY analysis/build_corpus.py --emotion model --model artifacts/final.joblib --oof artifacts/final_oof.npy \
+    --targets "$TARGETS" --blind-oof artifacts/blind_oof.npy
+$PY analysis/robustness.py
 $PY analysis/run_analysis.py
 $PY analysis/make_figures.py
 (cd paper && tectonic paper.tex && tectonic whitebook.tex)

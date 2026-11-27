@@ -37,6 +37,8 @@ def main() -> None:
     p.add_argument("--emotion", choices=["nrc", "model"], default="nrc")
     p.add_argument("--model", type=Path)
     p.add_argument("--oof", type=Path)
+    p.add_argument("--targets", type=Path, help="true train targets, kept as valence_true / arousal_true")
+    p.add_argument("--blind-oof", type=Path, help="out-of-fold predictions of the transcription-blind model")
     p.add_argument("--output", type=Path, default=DATA_DIR / "corpus.parquet")
     args = p.parse_args()
 
@@ -64,6 +66,17 @@ def main() -> None:
                 pred = model.predict(raw)
             parts.append(part.with_columns(pl.Series("valence", pred[:, 0]), pl.Series("arousal", pred[:, 1])))
         df = pl.concat(parts)
+
+    if args.targets or args.blind_oof:
+        train_ids = data.load("train").get_column(ID)
+        extra = pl.DataFrame({ID: train_ids})
+        if args.targets:
+            y = data.load_targets(args.targets, train_ids)
+            extra = extra.with_columns(pl.Series("valence_true", y[:, 0]), pl.Series("arousal_true", y[:, 1]))
+        if args.blind_oof:
+            b = np.load(args.blind_oof)
+            extra = extra.with_columns(pl.Series("valence_blind", b[:, 0]), pl.Series("arousal_blind", b[:, 1]))
+        df = df.join(extra.with_columns(pl.lit("train").alias("split")), on=[ID, "split"], how="left")
 
     df.drop(TEXT).write_parquet(args.output)
     print(f"{df.height} speeches -> {args.output}")
