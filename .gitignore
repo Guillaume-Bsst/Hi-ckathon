@@ -1,5 +1,5 @@
 # Contest data is confidential: never commit it
-data/
+/data/
 *.csv
 *.xlsx
 *.parquet
