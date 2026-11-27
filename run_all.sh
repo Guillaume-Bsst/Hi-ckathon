@@ -13,6 +13,7 @@ $PY analysis/build_corpus.py --emotion model --model artifacts/final.joblib --oo
     --targets "$TARGETS" --blind-oof artifacts/blind_oof.npy
 $PY analysis/robustness.py
 $PY analysis/run_analysis.py
+$PY analysis/explain.py --model artifacts/final.joblib
 $PY analysis/make_figures.py
 $PY analysis/write_results_tex.py
 (cd paper && ${TECTONIC:-tectonic} -X compile paper.tex && ${TECTONIC:-tectonic} -X compile whitebook.tex)
