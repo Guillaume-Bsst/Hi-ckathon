@@ -56,6 +56,14 @@ class TextStage:
     def predict(self, texts: list[str]) -> np.ndarray:
         return np.asarray(self.vectorizer.transform(texts) @ self.coef + self.intercept, dtype=np.float32)
 
+    def __setstate__(self, state: dict) -> None:
+        """Read models saved before the GPU ridge, which kept a fitted sklearn Ridge instead of arrays."""
+        ridge = state.pop("ridge", None)
+        self.__dict__.update(state)
+        if ridge is not None and getattr(self, "coef", None) is None:
+            self.coef = ridge.coef_.T.astype(np.float32)
+            self.intercept = np.asarray(ridge.intercept_, dtype=np.float32)
+
 
 @dataclass
 class BoostParams:
