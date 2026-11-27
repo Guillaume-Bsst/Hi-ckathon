@@ -149,13 +149,20 @@ class NeuralStage:
                 sched.step()
                 total += loss.item() * len(idx)
             state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+            if len(va) == 0:
+                print(f"    epoch {epoch}: train mse {total / len(tr):.4f} ({time.time() - t0:.0f}s)", flush=True)
+                continue
             pred_va = self._predict_one(state, [ids[i] for i in va], tab[va], device)
             print(f"    epoch {epoch}: train mse {total / len(tr):.4f} ({time.time() - t0:.0f}s) | "
                   f"{format_report(report(y[va], pred_va))}", flush=True)
-        return state, pred_va
+        return state, (pred_va if len(va) else None)
 
-    def fit_oof(self, texts: list[str], tab: np.ndarray, y: np.ndarray, folds, device: str = "cuda") -> np.ndarray:
-        """Learn the tokenizer, train one network per fold and return out-of-fold predictions."""
+    def fit_oof(self, texts: list[str], tab: np.ndarray, y: np.ndarray, folds, device: str = "cuda",
+                refit_full: bool = True) -> np.ndarray:
+        """Learn the tokenizer, train one network per fold and return out-of-fold predictions.
+
+        With refit_full, a last network is trained on every row and used alone at prediction time (five times
+        cheaper than averaging the fold networks, which matters for CPU inference)."""
         self.tokenizer.fit(texts)
         ids = self.tokenizer.encode(texts)
         self.tab_mean, self.tab_std = np.nanmean(tab, 0), np.nanstd(tab, 0) + 1e-6
@@ -168,6 +175,10 @@ class NeuralStage:
             state, oof[va] = self._train_one(ids, tab, y, tr, va, device)
             self.models.append(state)
             print(f"  neural fold {k}: {format_report(report(y[va], oof[va]))}", flush=True)
+        if refit_full:
+            state, _ = self._train_one(ids, tab, y, np.arange(len(y)), np.array([], dtype=int), device)
+            self.models = [state]
+            print("  neural refit on all rows done", flush=True)
         return oof
 
     def predict(self, texts: list[str], tab: np.ndarray, device: str | None = None) -> np.ndarray:
