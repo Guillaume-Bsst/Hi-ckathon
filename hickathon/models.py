@@ -14,7 +14,7 @@ from .config import TARGETS, TEXT
 from .features import add_engineered, blind_text, tabular_columns, to_matrix
 from .metrics import format_report, report
 from .neural import NeuralStage
-from .text import TextVectorizer
+from .text import GpuRidge, TextVectorizer
 
 TEXT_PRED_COLS = [f"ridge_{t.split('_')[0]}" for t in TARGETS]
 
@@ -25,28 +25,36 @@ def make_folds(n: int, n_folds: int, seed: int) -> list[tuple[np.ndarray, np.nda
 
 
 class TextStage:
-    """One ridge regression per target on word + character TF-IDF."""
+    """One ridge regression per target on word + character TF-IDF (solved on the GPU when one is available)."""
 
     def __init__(self, alpha: float = 2.0, **vectorizer_kwargs):
         self.alpha = alpha
         self.vectorizer = TextVectorizer(**vectorizer_kwargs)
-        self.ridge: Ridge | None = None
+        self.coef: np.ndarray | None = None
+        self.intercept: np.ndarray | None = None
 
-    def _ridge(self) -> Ridge:
-        return Ridge(alpha=self.alpha, solver="sparse_cg", max_iter=300, tol=1e-4)
+    def _cpu_ridge(self, X, y) -> tuple[np.ndarray, np.ndarray]:
+        r = Ridge(alpha=self.alpha, solver="sparse_cg", max_iter=300, tol=1e-4).fit(X, y)
+        return r.coef_.T.astype(np.float32), r.intercept_.astype(np.float32)
 
     def fit_oof(self, texts: list[str], y: np.ndarray, folds) -> np.ndarray:
         """Fit the vectorizer, return out-of-fold predictions, then refit the ridge on all rows."""
+        import torch
+
         X = self.vectorizer.fit_transform(texts)
         oof = np.zeros_like(y, dtype=np.float32)
+        gpu = GpuRidge(X) if torch.cuda.is_available() else None
         for k, (tr, va) in enumerate(folds):
-            oof[va] = self._ridge().fit(X[tr], y[tr]).predict(X[va])
+            coef, b = gpu.fit(y, tr, self.alpha) if gpu else self._cpu_ridge(X[tr], y[tr])
+            oof[va] = X[va] @ coef + b
             print(f"  text fold {k}: {format_report(report(y[va], oof[va]))}", flush=True)
-        self.ridge = self._ridge().fit(X, y)
+        self.coef, self.intercept = gpu.fit(y, None, self.alpha) if gpu else self._cpu_ridge(X, y)
+        if gpu:
+            gpu.free()
         return oof
 
     def predict(self, texts: list[str]) -> np.ndarray:
-        return self.ridge.predict(self.vectorizer.transform(texts)).astype(np.float32)
+        return np.asarray(self.vectorizer.transform(texts) @ self.coef + self.intercept, dtype=np.float32)
 
 
 @dataclass
