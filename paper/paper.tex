@@ -1,19 +1,111 @@
 \documentclass[10pt,twocolumn]{article}
 \input{preamble}
-\title{\vspace{-1.2cm}\Large\bfseries TITLE}
+\input{results}
+\title{\vspace{-1.3cm}\Large\bfseries Feeling the Chamber: comparable emotionality across five parliaments}
 \author{\small\team}
-\date{\vspace{-0.8cm}}
+\date{\vspace{-0.9cm}}
 \begin{document}
 \maketitle
 
 \section{Overview}
-% Problem statement, presentation of the solution, presentation of the team.
+\textbf{Problem.} Political speech is said to be getting angrier, in parliaments as on social media. Checking this
+claim needs a measure of emotion that can be computed on millions of speeches and compared across countries. Both
+parts are hard. A model can learn to predict the valence (pleasant or unpleasant) and arousal (calm or agitated) of a
+speech, but a plain comparison of averages mixes three things: what members say, what they talk about, and how
+their words are written down by the reporters of each chamber.
+
+\textbf{Our solution.} (1) A frugal predictor of valence and arousal, trained from scratch on the provided speeches,
+with no pre-trained language model. (2) A like-for-like protocol to compare parliaments: gaps are estimated between
+speeches of the same topic, period and length, and audited against transcription conventions with a model that cannot
+see punctuation. (3) An interactive web page that lets anyone explore the results by chamber, theme and year.
+
+\textbf{Team.} Team 31 of Hi!ckathon \#7: Guillaume Besset, Alexandre Blandel, Carla Guinea Carranza, Maxime
+Quille and Guillaume Rouzade.
 
 \setcounter{section}{2}
 \section{Scientific approach}
-% Pre-processing, model, frugality, robustness, fairness.
+\textbf{Data.} \nTrain\ labelled speeches, one quarter from each chamber (FR National Assembly 2007--2024, FR Senate
+1996--2026, UK House of Commons 1988--2019, US Congress 1994--2024), and 372\,812 test speeches drawn from the same
+chambers and periods. 438\,394 unlabelled Italian speeches (2006--2022) serve as an out-of-sample comparison. Each
+speech has its cleaned text, a date and 214 companion measures (length, punctuation, NRC lexicon scores, pronouns,
+GloVe averages).
+
+\textbf{Pre-processing.} We add the year, the chamber and a topic. Topics come from the organisers' dictionary of
+10 themes (50 terms each, in French, English and Italian): we count word-bounded matches, acronyms case-sensitive,
+polysemous terms at half weight, and keep the dominant theme when its score reaches 1.
+
+\textbf{Model.} A three-stage stack, all learned on the training set. (a) A ridge regression on word (1--2) and
+character (2--5) TF-IDF n-grams. (b) Our own byte-level BPE tokenizer (32k tokens) and a 4-layer transformer encoder
+($d=256$) trained from scratch, joined with the tabular features. (c) Gradient-boosted trees (XGBoost, one per target)
+on the tabular features and the out-of-fold outputs of (a) and (b). The test set is a random split of the same chambers
+and periods, so a shuffled 5-fold cross-validation estimates the leaderboard score; stacking uses out-of-fold
+predictions only.
+
+\textbf{Frugality.} Training takes \trainMinutes\ minutes on one consumer GPU, for \trainGpuKwh\ kWh of measured GPU
+energy and \trainCpuHours\ CPU core-hours. Inference on 10\,000 speeches takes under a minute on a laptop CPU. No large
+language model is called at any point.
+
+\textbf{Robustness and fairness.} We report errors separately for each chamber, so that no parliament is measured
+worse than another without notice. We retrain the full stack without any punctuation or stage-direction signal
+(38 features removed, punctuation stripped from the text): if a gap between parliaments survives this
+\emph{transcription-blind} model, it does not come from how reporters write. All statements are about chambers and
+periods, never about individual members.
 
 \section{Results and future potential}
-% Conclusions, quantitative evidence, at least one visualization, interpretation, limits.
+\textbf{Prediction.} Cross-validated RMSE is \cvValRmse\ for valence (Pearson $r=\cvValR$) and \cvAroRmse\ for arousal
+($r=\cvAroR$). Table~\ref{tab:cv} gives the score of each chamber.
+
+\begin{table}[h]
+\centering\small
+\caption{Cross-validated Pearson $r$ per chamber.}\label{tab:cv}
+\vspace{0.2em}
+\begin{tabular}{lcccc}
+\toprule
+ & FR Asm. & FR Sen. & UK & US \\
+\midrule
+Valence & \cvValRAsm & \cvValRSen & \cvValRUk & \cvValRUs \\
+Arousal & \cvAroRAsm & \cvAroRSen & \cvAroRUk & \cvAroRUs \\
+\bottomrule
+\end{tabular}
+\vspace{-0.6em}
+\end{table}
+
+\textbf{Comparing parliaments.} Figure~\ref{fig:parl} shows the gap of each chamber to the UK Commons. Holding topic,
+period and length fixed changes the picture: the arousal gap of the National Assembly moves from \gapAroAsmRaw\ to
+\gapAroAsmAdj\ (in $10^{-3}$), that of the Senate from \gapAroSenRaw\ to \gapAroSenAdj. Part of what looks like a
+national temperament is a difference in agenda and in speech length.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\columnwidth]{figures/parliaments.pdf}
+\vspace{-1.6em}
+\caption{Gap to the UK Commons in mean emotion. Open: raw averages. Filled: same topic, 5-year period and length
+(95\% CI).}\label{fig:parl}
+\vspace{-0.8em}
+\end{figure}
+
+\textbf{Transcripts are not neutral.} \exclAsm\% of Assembly and \exclSen\% of Senate speeches contain an exclamation
+mark, against \exclUk\% in Hansard and \exclUs\% in the Congressional Record. This is an editorial convention, not a
+mood, and any model that reads punctuation will turn it into emotion. The transcription-blind model reaches
+$r=\blindValR$ (valence) and $r=\blindAroR$ (arousal). The adjusted Assembly arousal gap is \robAroAsmTrue\ with the
+true labels, \robAroAsmModel\ with our model and \robAroAsmBlind\ with the blind one (in $10^{-3}$).
+
+\textbf{Over time.} Figure~\ref{fig:trends} shows a slow rise of arousal in the UK and US chambers since the 1990s. The
+Senate shows a level shift between 2002 and 2003 that neither length nor topic explains; we treat it as a likely change
+in the reporting format and only compare periods within a chamber after that date.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\columnwidth]{figures/trends.pdf}
+\vspace{-1.6em}
+\caption{Yearly mean arousal per chamber (95\% band).}\label{fig:trends}
+\vspace{-0.8em}
+\end{figure}
+
+\textbf{Limits and next steps.} Scores come from text only: tone of voice and the room are lost. French and English
+speeches are scored in their own language, and the Italian ones by a model that never saw Italian labels, so
+cross-language gaps keep a measurement component that only a common translation or multilingual labels would remove.
+Topic tags rely on a keyword list and leave most procedural interventions untagged. Next steps: speaker-level
+random effects to separate who speaks from how, and event studies around elections and crises.
 
 \end{document}

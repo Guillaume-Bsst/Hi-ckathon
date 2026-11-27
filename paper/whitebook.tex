@@ -1,7 +1,71 @@
 \documentclass[10pt]{article}
 \input{preamble}
+\input{results}
 \begin{document}
+\begin{center}
+{\large\bfseries White Book: how heated is the chamber, really?}\\[2pt]
+{\small\team}
+\end{center}
+\vspace{-0.6em}
+
 \setcounter{section}{1}
-\section{White Book: societal impact and use case}
-% Problem and challenge, key findings, societal value, real-world use case, key takeaway.
+\section{Societal impact and use case}
+
+\textbf{Problem and challenge.} Commentators, researchers and members of parliament increasingly say that debates
+are angrier than they used to be, and angrier in some countries than in others. These claims shape how citizens see
+their institutions. Yet the measures behind them are rarely comparable: one parliament talks more about immigration,
+another makes shorter interventions, and each publishes its debates with its own editorial rules. Our question is
+simple: \emph{once we compare like with like, how different are parliaments, and what really drives the emotional
+temperature of their debates?}
+
+\begin{minipage}[t]{0.58\textwidth}
+\vspace{0pt}
+\textbf{Key findings.}
+\begin{itemize}
+  \item \textbf{Transcripts carry their own emotion.} \exclAsm\% of speeches at the National Assembly and \exclSen\%
+    at the Senate contain an exclamation mark, against \exclUk\% in the UK Commons and \exclUs\% in the US Congress.
+    French reporters write the exclamations down; British and American ones mostly do not. A raw comparison of
+    punctuation-based emotion would wrongly call French deputies the most heated.
+  \item \textbf{Composition explains part of the gaps.} Comparing speeches of the same topic, period and length moves
+    the arousal gap of the Assembly to the Commons from \gapAroAsmRaw\ to \gapAroAsmAdj, and that of the Senate from
+    \gapAroSenRaw\ to \gapAroSenAdj\ (thousandths of the scale).
+  \item \textbf{A slow rise in the Anglo-Saxon chambers.} Arousal increases steadily in the UK and US chambers since
+    the 1990s, while the French series are flatter once a 2002--2003 break in the Senate records is set aside.
+  \item \textbf{A frugal measure is enough.} Our model, trained from scratch in \trainMinutes\ minutes on one GPU
+    (\trainGpuKwh\ kWh), predicts valence with $r=\cvValR$ and arousal with $r=\cvAroR$, with similar accuracy across
+    chambers.
+\end{itemize}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.39\textwidth}
+\vspace{2pt}
+\centering
+\includegraphics[width=\textwidth]{figures/transcription.pdf}\\[-2pt]
+{\footnotesize Share of speeches with an exclamation mark, by chamber.}\\[6pt]
+\includegraphics[width=\textwidth]{figures/parliaments.pdf}\\[-2pt]
+{\footnotesize Gap to the UK Commons. Open: raw; filled: same topic, period and length.}
+\end{minipage}
+
+\vspace{0.4em}
+\textbf{Societal value.} Emotion in politics is a legitimate signal: it tells which issues people care about. But
+debates about ``the age of anger'' need numbers that do not confuse a country's reporting style with its mood, nor a
+heavy agenda with a hostile climate. Our protocol separates what is said from what is talked about and from how it is
+written down. It gives institutions and the public a fairer mirror, and it shows where a perceived crisis is real and
+where it is an artefact.
+
+\textbf{Real-world use case: a ``Chamber Thermometer''.}
+\begin{itemize}
+  \item \textbf{Media and fact-checkers} check a claim such as ``this debate was the most heated of the term'' against
+    a like-for-like baseline, with a warning when a gap is driven by transcription.
+  \item \textbf{Parliamentary services and ethics committees} follow, over a legislature, which topics heat up beyond
+    their usual level, to prepare mediation or adjust the organisation of debates.
+  \item \textbf{Researchers} get an open, documented and cheap measure (open-source code, no paid model) that can be
+    rerun on new parliaments, such as the Italian chamber we already score.
+  \item \textbf{Citizens} explore the results by chamber, theme and year on our web page. The tool describes chambers
+    and periods, never individuals, and does not label any member of parliament.
+\end{itemize}
+
+\textbf{Key takeaway.} \emph{Before saying a parliament is angrier, compare like with like and read the transcript
+rules.} Topic, speech length and editorial conventions explain a visible share of the raw gaps between chambers; what
+remains is the part worth debating.
+
 \end{document}
