@@ -22,3 +22,9 @@ def report(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
 
 def format_report(scores: dict[str, float]) -> str:
     return "  ".join(f"{k}={v:.4f}" for k, v in scores.items())
+
+
+def report_by_group(y_true: np.ndarray, y_pred: np.ndarray, groups) -> dict[str, dict[str, float]]:
+    """Same report computed separately for each group (e.g. each parliament): an error-parity check."""
+    groups = np.asarray(groups)
+    return {str(g): report(y_true[groups == g], y_pred[groups == g]) for g in np.unique(groups)}

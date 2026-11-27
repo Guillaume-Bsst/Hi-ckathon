@@ -11,7 +11,7 @@ from sklearn.linear_model import Ridge
 from sklearn.model_selection import KFold
 
 from .config import TARGETS, TEXT
-from .features import add_engineered, tabular_columns, to_matrix
+from .features import add_engineered, blind_text, tabular_columns, to_matrix
 from .metrics import format_report, report
 from .neural import NeuralStage
 from .text import TextVectorizer
@@ -76,6 +76,7 @@ class EmotionModel:
 
     use_text: bool = True
     use_neural: bool = False
+    transcription_blind: bool = False
     neural_epochs: int = 4
     n_folds: int = 5
     seed: int = 2026
@@ -87,6 +88,10 @@ class EmotionModel:
     cv_scores: dict = field(default_factory=dict)
     stage_oof: dict = field(default_factory=dict, repr=False)
 
+    def _texts(self, df: pl.DataFrame) -> list[str]:
+        texts = df.get_column(TEXT).to_list()
+        return blind_text(texts) if self.transcription_blind else texts
+
     def _design(self, X: np.ndarray, *stage_preds: np.ndarray | None) -> np.ndarray:
         return np.hstack([X] + [p for p in stage_preds if p is not None])
 
@@ -94,18 +99,19 @@ class EmotionModel:
         """Cross-validate the whole stack, then refit it on all rows. Returns out-of-fold predictions."""
         t0 = time.time()
         df = add_engineered(df)
-        self.columns = tabular_columns(df)
+        self.columns = tabular_columns(df, self.transcription_blind)
         folds = make_folds(len(df), self.n_folds, self.seed)
+        texts = self._texts(df)
         text_oof = None
         if self.use_text:
             self.text_stage = TextStage()
-            text_oof = self.text_stage.fit_oof(df.get_column(TEXT).to_list(), y, folds)
+            text_oof = self.text_stage.fit_oof(texts, y, folds)
             print(f"text stage done ({time.time() - t0:.0f}s): {format_report(report(y, text_oof))}", flush=True)
         X_tab = to_matrix(df, self.columns)
         neural_oof = None
         if self.use_neural:
             self.neural_stage = NeuralStage(epochs=self.neural_epochs, seed=self.seed)
-            neural_oof = self.neural_stage.fit_oof(df.get_column(TEXT).to_list(), X_tab, y, folds)
+            neural_oof = self.neural_stage.fit_oof(texts, X_tab, y, folds)
             print(f"neural stage done ({time.time() - t0:.0f}s): {format_report(report(y, neural_oof))}", flush=True)
         self.stage_oof = {"text": text_oof, "neural": neural_oof}
         X = self._design(X_tab, text_oof, neural_oof)
@@ -129,7 +135,7 @@ class EmotionModel:
 
     def predict(self, df: pl.DataFrame) -> np.ndarray:
         df = add_engineered(df)
-        texts = df.get_column(TEXT).to_list()
+        texts = self._texts(df)
         X_tab = to_matrix(df, self.columns)
         text_preds = self.text_stage.predict(texts) if self.use_text else None
         neural_preds = self.neural_stage.predict(texts, X_tab) if self.use_neural else None
