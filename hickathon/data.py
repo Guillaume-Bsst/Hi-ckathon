@@ -25,6 +25,19 @@ def load(split: str, n_rows: int | None = None, data_dir: Path = DATA_DIR) -> pl
     return df
 
 
+def load_targets(path: Path, ids: pl.Series) -> "np.ndarray":
+    """Read a target file (id + the two targets) and align it on the given ids."""
+    import numpy as np
+
+    from .config import TARGETS
+
+    y = pl.read_csv(path).select(ID, *TARGETS)
+    aligned = pl.DataFrame({ID: ids}).join(y, on=ID, how="left", maintain_order="left")
+    if aligned.select(pl.any_horizontal(pl.col(TARGETS).is_null()).any()).item():
+        raise ValueError(f"{path}: some ids have no target")
+    return aligned.select(TARGETS).to_numpy().astype(np.float32)
+
+
 def add_calendar(df: pl.DataFrame) -> pl.DataFrame:
     """Parse the speech date and add year, month and a fractional year."""
     d = pl.col(DATE).str.to_date(strict=False)
@@ -45,4 +58,4 @@ def sources(df: pl.DataFrame) -> list[str]:
     return sorted(df.get_column(SOURCE).unique().to_list())
 
 
-__all__ = ["load", "add_calendar", "feature_columns", "sources", "ID"]
+__all__ = ["load", "load_targets", "add_calendar", "feature_columns", "sources", "ID"]
