@@ -37,6 +37,12 @@ python predict.py --model artifacts/final.joblib --input data/x_test_final.csv -
 
 or run `demo.ipynb` top to bottom. Runs on CPU in well under a minute.
 
+## Tests
+
+```bash
+python -m pytest
+```
+
 ## Training
 
 ```bash

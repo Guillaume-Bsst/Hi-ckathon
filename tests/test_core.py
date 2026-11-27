@@ -1,0 +1,65 @@
+"""Fast checks of the building blocks (no contest data needed except the theme dictionary)."""
+
+import numpy as np
+import polars as pl
+import pytest
+
+from hickathon.config import DATA_DIR
+from hickathon.features import blind_text, tabular_columns, transcription_columns
+from hickathon.metrics import report, report_by_group
+
+needs_dictionary = pytest.mark.skipif(not (DATA_DIR / "dictionnaire_thematiques_parlement.xlsx").exists(),
+                                      reason="theme dictionary not in data/")
+
+
+def test_report_perfect_prediction():
+    y = np.random.default_rng(0).normal(size=(100, 2))
+    r = report(y, y)
+    assert r["mean_rmse"] == pytest.approx(0.0)
+    assert r["valence_pearson"] == pytest.approx(1.0)
+
+
+def test_report_by_group_splits_rows():
+    y = np.arange(12, dtype=float).reshape(6, 2)
+    out = report_by_group(y, y + 1.0, ["a", "a", "a", "b", "b", "b"])
+    assert set(out) == {"a", "b"}
+    assert out["a"]["valence_rmse"] == pytest.approx(1.0)
+
+
+def test_blind_text_removes_transcription_marks():
+    assert "!" not in blind_text(["C'est énorme ! (Applaudissements)"])[0]
+    assert blind_text(["Hear, hear."])[0] == "Hear, hear."
+
+
+def test_transcription_columns_are_dropped():
+    cols = ["exclamation_density", "nrc_V_mean", "native_applause_cue", "glove_mean_00"]
+    assert set(transcription_columns(cols)) == {"exclamation_density", "native_applause_cue"}
+
+
+@needs_dictionary
+def test_theme_tagging_by_language():
+    from hickathon.themes import main_theme, tag_themes
+
+    df = pl.DataFrame({
+        "source": ["assemblee", "uk_commons", "senat"],
+        "clean_text": ["La réforme des retraites et l'âge légal.", "Asylum seekers crossing the borders.",
+                       "La parole est à M. le président."],
+    })
+    out = main_theme(tag_themes(df))
+    assert out["main_theme"].to_list() == ["theme_03", "theme_04", "none"]
+
+
+@needs_dictionary
+def test_theme_acronyms_are_case_sensitive():
+    from hickathon.themes import tag_themes
+
+    df = pl.DataFrame({"source": ["uk_commons"] * 2, "clean_text": ["The UN Security Council met.", "un"]})
+    out = tag_themes(df)
+    assert out["theme_09"][0] > 0 and out["theme_09"][1] == 0
+
+
+def test_tabular_columns_blind_subset():
+    df = pl.DataFrame({"id": [0], "clean_text": ["x"], "date": ["2020-01-01"], "source": ["senat"],
+                       "exclamation_density": [1.0], "nrc_V_mean": [0.5], "year": [2020]})
+    full, blind = tabular_columns(df), tabular_columns(df, transcription_blind=True)
+    assert "exclamation_density" in full and "exclamation_density" not in blind
