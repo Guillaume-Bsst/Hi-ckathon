@@ -61,9 +61,9 @@ def parliaments(df: pl.DataFrame) -> dict:
 
 
 def themes_by_parliament(df: pl.DataFrame) -> dict:
-    """Emotion of each theme relative to the same parliament's average, and the theme's share of speeches."""
+    """Emotion of each theme relative to the average themed speech of the same parliament, and its share of speeches."""
     sub = df.filter(pl.col("main_theme") != "none")
-    base = df.group_by("source").agg([pl.col(e).mean().alias(f"{e}_base") for e in EMOTIONS])
+    base = sub.group_by("source").agg([pl.col(e).mean().alias(f"{e}_base") for e in EMOTIONS])
     agg = sub.group_by("source", "main_theme").agg([pl.col(e).mean() for e in EMOTIONS] + [pl.len().alias("n")])
     agg = agg.join(base, on="source").with_columns([(pl.col(e) - pl.col(f"{e}_base")).alias(f"{e}_rel") for e in EMOTIONS])
     share = df.group_by("source").agg(pl.len().alias("total"))
