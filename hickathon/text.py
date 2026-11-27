@@ -79,7 +79,8 @@ class GpuRidge:
 
     def _to_gpu(self, M: sp.csr_matrix):
         t = self.torch
-        return t.sparse_csr_tensor(t.from_numpy(M.indptr.astype(np.int64)), t.from_numpy(M.indices.astype(np.int64)),
+        index = np.int32 if M.nnz < 2**31 else np.int64  # 32-bit indices halve the memory of the matrix
+        return t.sparse_csr_tensor(t.from_numpy(M.indptr.astype(index)), t.from_numpy(M.indices.astype(index)),
                                    t.from_numpy(M.data), size=M.shape).to(self.device)
 
     def fit(self, y: np.ndarray, rows: np.ndarray | None = None, alpha: float = 2.0, tol: float = 1e-4,
