@@ -1,17 +1,17 @@
 """Run a trained model on new speeches (preprocessing + inference), e.g. the 10,000-row live check.
 
 Example:
-    python predict.py --model artifacts/v1.joblib --input data/x_test_final.csv --n-rows 10000
+    python predict.py --model artifacts/final.joblib --input data/x_test_final.csv --n-rows 10000
 """
 
 import argparse
 import time
 from pathlib import Path
 
+import joblib
 import polars as pl
 
 from hickathon.config import ID, TARGETS
-from hickathon.models import EmotionModel
 
 
 def parse_args() -> argparse.Namespace:
@@ -27,7 +27,7 @@ def main() -> None:
     args = parse_args()
     t0 = time.time()
     df = pl.read_csv(args.input, n_rows=args.n_rows, infer_schema_length=20000)
-    model = EmotionModel.load(args.model)
+    model = joblib.load(args.model)  # WeakEmotionModel, or EmotionModel when trained on labels
     t1 = time.time()
     pred = model.predict(df)
     out = pl.DataFrame({ID: df.get_column(ID), TARGETS[0]: pred[:, 0], TARGETS[1]: pred[:, 1]})

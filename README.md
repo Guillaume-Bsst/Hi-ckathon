@@ -8,8 +8,9 @@ Reference repository of the event: Hi!ckathon #7 public GitHub repository (Hi! P
 
 ## Task
 
-Predict the emotionality of parliamentary speeches (FR Senate, FR National Assembly, UK House of Commons, ...):
-two regression targets, `valence_chunks_weighted_mean` and `arousal_chunks_weighted_mean`.
+Predict the emotionality of parliamentary speeches (FR Senate, FR National Assembly, UK House of Commons, US
+Congress): two scores, `valence_chunks_weighted_mean` and `arousal_chunks_weighted_mean`. **The contest gives no
+training labels**, so the measure is built without any (weak supervision, see below).
 
 ## Data
 
@@ -46,29 +47,38 @@ python -m pytest
 ## Training
 
 ```bash
-python train.py --targets data/y_train.csv --name final --neural
+python baselines.py                          # lexicon-only submissions, no training
+python train.py --weak --neural --name final # full model, about 45 min on one GPU
+bash run_all.sh                              # everything: model, ablation, analysis, figures, paper
 ```
 
-`train.py` cross-validates the whole stack (5 shuffled folds, the test set being a random split of the same
-parliaments and periods), refits it on all training speeches, saves `artifacts/final.joblib` and writes the
-leaderboard file `submissions/final.csv` in the format of `y_test_zero.csv`.
+`train.py --weak` trains the student with 5 shuffled folds (out-of-fold predictions), fits the combination rule,
+refits on all training speeches, saves `artifacts/final.joblib` and writes the leaderboard files
+`submissions/final.csv` (combined), `final_teacher.csv` and `final_student.csv` in the format of `y_test_zero.csv`.
+With a label file, `--targets data/y_train.csv` trains the same stack on the labels instead.
 
 ## Model
 
-No pre-trained model is used: every weight and vocabulary is learned on the training speeches.
+No pre-trained model and no label are used: every weight and vocabulary is learned on the training speeches.
 
-1. **Features** (`hickathon/features.py`): the 214 companion measures, date, parliament, and hit counts for the
-   10 policy themes of the organisers' dictionary (`hickathon/themes.py`).
-2. **Text stage** (`hickathon/text.py`, `hickathon/models.py`): ridge regression on word (1-2) and character (2-5)
-   TF-IDF n-grams; out-of-fold predictions.
-3. **Neural stage** (`hickathon/neural.py`): our own byte-level BPE tokenizer and a 4-layer transformer encoder
-   trained from scratch, joined with the tabular features; out-of-fold predictions.
-4. **Gradient boosting** (XGBoost) on features + the out-of-fold outputs of stages 2 and 3, one model per target.
+1. **Teacher** (`hickathon/weak.py`): mean NRC valence and arousal of the speech's lexicon words (given by the
+   organisers, computed on an English version), with half of the valence of negated words reversed.
+2. **Student**, trained from scratch on the teacher's scores without seeing any lexicon feature:
+   - features (`hickathon/features.py`): the non-lexical companion measures, date, parliament, and hit counts for the
+     10 policy themes of the organisers' dictionary (`hickathon/themes.py`);
+   - text stage (`hickathon/text.py`, `hickathon/models.py`): ridge regression on word (1-2) and character (2-5)
+     TF-IDF n-grams of the source-language text; out-of-fold predictions;
+   - neural stage (`hickathon/neural.py`): our own byte-level BPE tokenizer and a 4-layer transformer encoder,
+     joined with the tabular features; out-of-fold predictions;
+   - gradient boosting (XGBoost) on the features + the out-of-fold outputs of the two text stages.
+3. **Combination** (`hickathon/weak.py`): `student + n / (n + k) * (teacher - student)`, where `n` is the number of
+   lexicon words of the speech and `k` is estimated from how the teacher-student gap shrinks with `n`
+   (empirical Bayes).
 
 ## Analysis (societal question: comparing parliaments)
 
 ```bash
-python analysis/build_corpus.py --emotion model --model artifacts/final.joblib --oof artifacts/final_oof.npy
+python analysis/build_corpus.py --emotion model --model artifacts/final.joblib --oof artifacts/final_combined_oof.npy
 python analysis/run_analysis.py      # writes docs/data/*.json for the web page
 ```
 
@@ -79,6 +89,7 @@ The web page is `docs/index.html` (served by GitHub Pages from `docs/`).
 ```
 hickathon/   library code (data loading, features, themes, models, metrics, analysis helpers)
 train.py     cross-validation, final fit, leaderboard submission
+baselines.py lexicon-only submissions (no training)
 predict.py   preprocessing + inference on new speeches
 demo.ipynb   live check notebook
 analysis/    corpus building and aggregation for the societal question
