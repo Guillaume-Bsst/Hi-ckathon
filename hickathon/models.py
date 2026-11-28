@@ -110,6 +110,7 @@ class EmotionModel:
     use_text: bool = True
     use_neural: bool = False
     transcription_blind: bool = False
+    lexicon_blind: bool = False
     neural_epochs: int = 4
     n_folds: int = 5
     seed: int = 2026
@@ -132,7 +133,7 @@ class EmotionModel:
         """Cross-validate the whole stack, then refit it on all rows. Returns out-of-fold predictions."""
         t0 = time.time()
         df = add_engineered(df)
-        self.columns = tabular_columns(df, self.transcription_blind)
+        self.columns = tabular_columns(df, self.transcription_blind, self.lexicon_blind)
         folds = make_folds(len(df), self.n_folds, self.seed)
         texts = self._texts(df)
         text_oof = None

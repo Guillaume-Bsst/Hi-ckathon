@@ -2,9 +2,10 @@
 
 from pathlib import Path
 
+import numpy as np
 import polars as pl
 
-from .config import DATA_DIR, DATE, ID, META_COLS, RAW_FILES, SOURCE
+from .config import DATA_DIR, DATE, ID, META_COLS, RAW_FILES, SOURCE, TARGETS
 
 
 def _cached(csv_path: Path) -> pl.DataFrame:
@@ -25,12 +26,8 @@ def load(split: str, n_rows: int | None = None, data_dir: Path = DATA_DIR) -> pl
     return df
 
 
-def load_targets(path: Path, ids: pl.Series) -> "np.ndarray":
+def load_targets(path: Path, ids: pl.Series) -> np.ndarray:
     """Read a target file (id + the two targets) and align it on the given ids."""
-    import numpy as np
-
-    from .config import TARGETS
-
     y = pl.read_csv(path).select(ID, *TARGETS)
     aligned = pl.DataFrame({ID: ids}).join(y, on=ID, how="left", maintain_order="left")
     if aligned.select(pl.any_horizontal(pl.col(TARGETS).is_null()).any()).item():
@@ -59,3 +56,12 @@ def sources(df: pl.DataFrame) -> list[str]:
 
 
 __all__ = ["load", "load_targets", "add_calendar", "feature_columns", "sources", "ID"]
+
+
+def write_submission(ids: pl.Series, pred: np.ndarray, path: Path) -> None:
+    """Write test predictions in the template format, after checking that the ids match it row for row."""
+    out = pl.DataFrame({ID: ids, TARGETS[0]: pred[:, 0], TARGETS[1]: pred[:, 1]})
+    assert out.get_column(ID).to_list() == load("template").get_column(ID).to_list(), "ids differ from the template"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    out.write_csv(path)
+    print(f"submission: {path}")

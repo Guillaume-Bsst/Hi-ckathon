@@ -63,3 +63,27 @@ def test_tabular_columns_blind_subset():
                        "exclamation_density": [1.0], "nrc_V_mean": [0.5], "year": [2020]})
     full, blind = tabular_columns(df), tabular_columns(df, transcription_blind=True)
     assert "exclamation_density" in full and "exclamation_density" not in blind
+
+
+def test_teacher_reverses_negated_valence():
+    from hickathon.weak import LexiconTeacher
+
+    df = pl.DataFrame({"nrc_V_mean": [0.7, 0.7], "nrc_A_mean": [0.5, 0.5],
+                       "ctx_negation_scope_hit_fraction": [0.0, 0.5], "ctx_negation_scope_valence_mean": [0.5, 0.9]})
+    v = LexiconTeacher(negation_weight=0.5).scores(df)[:, 0]
+    assert v[0] == pytest.approx(0.7)
+    assert v[1] == pytest.approx(0.7 + 0.5 * 0.5 * (1 - 1.8))
+
+
+def test_shrinkage_recovers_noise_ratio():
+    from hickathon.weak import ShrinkageCombiner
+
+    rng = np.random.default_rng(0)
+    n = rng.integers(1, 200, 200_000).astype(float)
+    truth = rng.normal(0.5, 0.03, n.size)
+    student = truth + rng.normal(0, 0.02, n.size)
+    teacher = truth + rng.normal(0, 0.15 / np.sqrt(n))
+    comb = ShrinkageCombiner().fit(teacher[:, None], student[:, None], n)
+    assert comb.k[0] == pytest.approx(0.15**2 / 0.02**2, rel=0.1)
+    pred = comb.combine(teacher[:, None], student[:, None], n)[:, 0]
+    assert np.mean((pred - truth) ** 2) < min(np.mean((teacher - truth) ** 2), np.mean((student - truth) ** 2))
