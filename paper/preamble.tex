@@ -17,3 +17,8 @@
 \renewcommand{\thesection}{\Roman{section}}
 \setlength{\columnsep}{0.6cm}
 \newcommand{\team}{Team 31: Guillaume Besset, Alexandre Blandel, Carla Guinea Carranza, Maxime Quille, Guillaume Rouzade}
+\usepackage{xcolor}
+\usepackage{eso-pic}
+% banner written in the top margin of every page while results.tex marks the document as a draft
+\AddToShipoutPictureFG{\ifdefined\draftnote\AtPageUpperLeft{\raisebox{-0.9cm}{\makebox[\paperwidth]{%
+  \footnotesize\itshape\color{red!70!black}\draftnote}}}\fi}

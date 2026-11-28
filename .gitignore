@@ -19,6 +19,4 @@ paper/*.log
 paper/*.out
 predictions.csv
 paper/figures/*.png
-paper/*.pdf
-!paper/figures/*.pdf
 paper/results.tex
