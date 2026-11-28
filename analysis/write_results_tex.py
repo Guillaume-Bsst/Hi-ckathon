@@ -24,6 +24,22 @@ def fmt(x: float, digits: int = 3) -> str:
     return f"{x:.{digits}f}"
 
 
+def teacher_weight_by_source(combiner: dict) -> dict[str, list[float]]:
+    """Mean weight of the lexicon teacher per chamber (recomputed from k when the run summary lacks it)."""
+    if "teacher_weight_by_source" in combiner:
+        return combiner["teacher_weight_by_source"]
+    import numpy as np
+
+    from hickathon import data
+    from hickathon.config import SOURCE
+    from hickathon.weak import ShrinkageCombiner, lexicon_hits
+
+    train = data.load("train")
+    weights = ShrinkageCombiner(k=np.array(combiner["k"])).weights(lexicon_hits(train))
+    sources = train.get_column(SOURCE).to_numpy()
+    return {s: weights[sources == s].mean(0).tolist() for s in np.unique(sources)}
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--name", default="final")
@@ -56,6 +72,25 @@ def main() -> None:
         m["trainCpuHours"] = f"{cost['cpu_core_hours']:.1f}"
         m["nTrain"] = f"{run['n_train']:,}".replace(",", "\\,")
 
+        combiner = run.get("combiner")
+        if combiner:
+            for j, k in enumerate(EMO.values()):
+                m[f"shrinkK{k}"] = f"{combiner['k'][j]:.0f}"
+                m[f"teacherWeight{k}"] = f"{100 * combiner['mean_teacher_weight'][j]:.0f}"
+                for src, w in teacher_weight_by_source(combiner).items():
+                    m[f"teacherWeight{k}{SRC[src]}"] = f"{100 * w[j]:.0f}"
+            agree = combiner.get("agreement_with_teacher")
+            if agree:
+                for e, k in EMO.items():
+                    m[f"combinedTeacher{k}R"] = fmt(agree[f"{e}_pearson"])
+
+    board_path = ROOT / "paper" / "leaderboard.json"
+    if board_path.exists():  # scores read on the HFactory leaderboard, typed in by hand
+        board = json.loads(board_path.read_text())
+        for name, score in board.get("scores", {}).items():
+            m["score" + "".join(w.capitalize() for w in name.split("_"))] = fmt(score, 4)
+        m["scoreMetric"] = board.get("metric", "score")
+
     blind_path = ARTIFACTS_DIR / f"{args.blind}_cv.json"
     if not draft and blind_path.exists():
         b = json.loads(blind_path.read_text())["cv"]
@@ -76,7 +111,7 @@ def main() -> None:
         rob = json.loads(rob_path.read_text())
         for e, k in EMO.items():
             for r in rob[e]:
-                tag = {"true": "True", "model": "Model", "transcription_blind": "Blind"}[r["measure"]]
+                tag = {"true": "True", "lexicon": "Lexicon", "model": "Model", "transcription_blind": "Blind"}[r["measure"]]
                 m[f"rob{k}{SRC[r['source']]}{tag}"] = fmt(1000 * r["adjusted_effect"], 1)
     meta = json.loads((DATA / "meta.json").read_text())
     m["nSpeeches"] = f"{meta['n_speeches'] / 1e6:.2f}"
@@ -85,7 +120,8 @@ def main() -> None:
 
     used = set()
     for tex in (ROOT / "paper").glob("*.tex"):
-        used |= set(re.findall(r"\\((?:cv|gap|excl|rob|blind|train|stage|nTrain|nSpeeches)[A-Za-z]*)", tex.read_text()))
+        used |= set(re.findall(r"\\((?:cv|gap|excl|rob|blind|train|stage|nTrain|nSpeeches|shrinkK|teacherWeight|"
+                               r"combinedTeacher|score)[A-Za-z]*)", tex.read_text()))
     missing = sorted(used - set(m))
     if missing:
         print(f"warning: no value yet for {missing}")

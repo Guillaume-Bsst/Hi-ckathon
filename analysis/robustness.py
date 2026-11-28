@@ -1,9 +1,10 @@
 """Are the parliament gaps real, or produced by the measurement?
 
-On the training speeches we have three estimates of each speech's emotion: the true target, our model's
-out-of-fold prediction, and the prediction of the same model trained without any punctuation or
-stage-direction signal ("transcription-blind"). If the adjusted gaps between parliaments survive the blind
-model, they do not come from the way reporters transcribe a sitting.
+On the training speeches we have several estimates of each speech's emotion: the lexicon teacher (NRC words of
+the English text, negation-corrected), our final model (out-of-fold), and the same model trained without any
+punctuation or stage-direction signal ("transcription-blind"); true labels too when a label file was given.
+If the adjusted gaps between parliaments agree across measures, and survive the blind model, they come neither
+from one measurement choice nor from the way reporters transcribe a sitting.
 
 Example:
     python analysis/robustness.py
@@ -19,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from hickathon.analysis import adjusted_effects  # noqa: E402
 from hickathon.config import DATA_DIR, ROOT  # noqa: E402
 
-MEASURES = {"true": "{e}_true", "model": "{e}", "transcription_blind": "{e}_blind"}
+MEASURES = {"true": "{e}_true", "lexicon": "{e}_lexicon", "model": "{e}", "transcription_blind": "{e}_blind"}
 
 
 def main() -> None:

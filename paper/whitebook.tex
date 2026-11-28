@@ -31,9 +31,9 @@ temperature of their debates?}
     \gapAroSenRaw\ to \gapAroSenAdj\ (thousandths of the scale).
   \item \textbf{A slow rise in the Anglo-Saxon chambers.} Arousal increases steadily in the UK and US chambers since
     the 1990s, while the French series are flatter once a 2002--2003 break in the Senate records is set aside.
-  \item \textbf{A frugal measure is enough.} Our model, trained from scratch in \trainMinutes\ minutes on one GPU
-    (\trainGpuKwh\ kWh), predicts valence with $r=\cvValR$ and arousal with $r=\cvAroR$, with similar accuracy across
-    chambers.
+  \item \textbf{No annotation needed.} No speech came with an emotion label. Our measure combines an emotion lexicon
+    with a text model trained from scratch in \trainMinutes\ minutes on one GPU (\trainGpuKwh\ kWh) that never sees
+    the lexicon; the two readings agree ($r=\cvValR$ for valence, $\cvAroR$ for arousal).
 \end{itemize}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.39\textwidth}
@@ -58,8 +58,8 @@ where it is an artefact.
     a like-for-like baseline, with a warning when a gap is driven by transcription.
   \item \textbf{Parliamentary services and ethics committees} follow, over a legislature, which topics heat up beyond
     their usual level, to prepare mediation or adjust the organisation of debates.
-  \item \textbf{Researchers} get an open, documented and cheap measure (open-source code, no paid model) that can be
-    rerun on new parliaments, such as the Italian chamber we already score.
+  \item \textbf{Researchers} get an open, documented and cheap measure (open-source code, no paid model, no
+    annotation) that can be rerun on new parliaments, such as the Italian chamber we already score.
   \item \textbf{Citizens} explore the results by chamber, theme and year on our web page. The tool describes chambers
     and periods, never individuals, and does not label any member of parliament.
 \end{itemize}

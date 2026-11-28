@@ -1,11 +1,14 @@
 """What drives the predictions? Mean absolute SHAP contribution of each feature family, per target.
 
-XGBoost computes exact TreeSHAP contributions (`pred_contribs=True`). We group the 235 tabular features into the
+XGBoost computes exact TreeSHAP contributions (`pred_contribs=True`). We group the tabular features into the
 organisers' families (length and punctuation, NRC lexicon, GloVe, pronouns and framing, context of emotional
 words, themes, calendar and chamber) plus the two text stages, on a random sample of training speeches.
 
+In the label-free setting this explains the student, i.e. what in the text and the non-lexicon measures predicts
+the lexicon teacher.
+
 Example:
-    python analysis/explain.py --model artifacts/final.joblib
+    python analysis/explain.py --model artifacts/final_student.joblib
 """
 
 import argparse
@@ -48,7 +51,7 @@ def family_of(col: str, transcription: set[str]) -> str:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--model", type=Path, default=ROOT / "artifacts" / "final.joblib")
+    p.add_argument("--model", type=Path, default=ROOT / "artifacts" / "final_student.joblib")
     p.add_argument("--n", type=int, default=20_000)
     args = p.parse_args()
 

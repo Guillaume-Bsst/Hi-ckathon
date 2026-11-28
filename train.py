@@ -73,8 +73,13 @@ def main() -> None:
         final = WeakEmotionModel(teacher, model, combiner)
         combined = combiner.combine(y, oof, hits)
         np.save(ARTIFACTS_DIR / f"{args.name}_combined_oof.npy", combined)
+        weights = combiner.weights(hits)
+        sources = train.get_column(SOURCE).to_numpy()
         summary["combiner"] = {"k": combiner.k.tolist(), "noise": combiner.noise,
-                               "mean_teacher_weight": combiner.weights(hits).mean(0).tolist()}
+                               "mean_teacher_weight": weights.mean(0).tolist(),
+                               "teacher_weight_by_source": {s: weights[sources == s].mean(0).tolist()
+                                                            for s in np.unique(sources)},
+                               "agreement_with_teacher": report(y, combined)}
         print(f"combiner: k = {np.round(combiner.k, 1).tolist()}, mean teacher weight "
               f"{np.round(combiner.weights(hits).mean(0), 3).tolist()}", flush=True)
     model.save(ARTIFACTS_DIR / f"{args.name}_student.joblib" if args.weak else ARTIFACTS_DIR / f"{args.name}.joblib")
