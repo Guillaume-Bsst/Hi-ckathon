@@ -53,10 +53,17 @@ that we fit on the training speeches (weighted least squares on 40 groups of sim
 estimate is
 \[ \hat y = S + \frac{n}{n+k}\,(T-S), \qquad k=\sigma^2/\tau^2, \]
 with $k=\shrinkKVal$ for valence and $\shrinkKAro$ for arousal: a one-line French reply leans on the student, a long
-Commons speech on the lexicon. No label is used at any step.
+Commons speech on the lexicon. The leaderboard metric, Lin's concordance correlation (CCC), also penalises a
+mismatch in mean and spread, and averaging narrows the spread: a final affine map per target puts $\hat y$ back on the
+mean and standard deviation of the teacher, the only scale observed without labels. It keeps the order of the
+speeches. No label is used at any step.
+
+\textbf{A second measure.} An equal-weight average of 16 signed affect indicators among the companion measures
+(lexicon, positive and negative framing, thanks, confrontation, emphasis, exclamations, hedging), each mapped to
+normal scores by its quantiles, its sign fixed in advance from its meaning, and put on the lexicon's scale.
 
 \textbf{Frugality.} Training takes \trainMinutes\ minutes on one consumer GPU, for \trainGpuKwh\ kWh of measured GPU
-energy and \trainCpuHours\ CPU core-hours. Inference on 10\,000 speeches runs on a laptop CPU. No pre-trained model
+energy and \trainCpuHours\ CPU core-hours. Inference on 10\,000 speeches takes 15\,s on a CPU. No pre-trained model
 and no large language model are used.
 
 \textbf{Robustness and fairness.} Every result is reported per chamber. We retrain the student without any punctuation
@@ -67,7 +74,11 @@ chambers and periods, never about individual members.
 \section{Results and future potential}
 \textbf{Measurement.} Without seeing the lexicon, the student reproduces the teacher out of fold with $r=\cvValR$
 (valence) and $r=\cvAroR$ (arousal): the source-language text and the English lexicon tell the same story.
-Table~\ref{tab:cv} shows the agreement and the weight left to the lexicon in each chamber.
+Table~\ref{tab:cv} shows the agreement and the weight left to the lexicon in each chamber. On the interim
+leaderboard (CCC), the lexicon scores \scoreLexiconTeacherVal\ for valence and \scoreLexiconTeacherAro\ for arousal,
+the affect index \scoreAffectIndexVal\ and \scoreAffectIndexAro: valence follows emotion words, while the reference
+arousal follows tone cues (exclamations, questions, emphasis, confrontation) much more than the lexicon. We submit
+the lexicon measure for valence and the affect index for arousal.
 
 \begin{table}[h]
 \centering\small
