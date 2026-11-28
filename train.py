@@ -23,7 +23,7 @@ from hickathon.config import ARTIFACTS_DIR, ID, SOURCE, SUBMISSIONS_DIR
 from hickathon.frugality import EnergyMeter
 from hickathon.metrics import format_report, report, report_by_group
 from hickathon.models import EmotionModel
-from hickathon.weak import LexiconTeacher, ShrinkageCombiner, WeakEmotionModel, lexicon_hits
+from hickathon.weak import LexiconTeacher, WeakEmotionModel, fit_combiner, lexicon_hits
 
 
 def parse_args() -> argparse.Namespace:
@@ -69,7 +69,7 @@ def main() -> None:
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
     if args.weak:
         hits = lexicon_hits(train)
-        combiner = ShrinkageCombiner().fit(y, oof, hits)
+        combiner = fit_combiner(y, oof, hits)
         final = WeakEmotionModel(teacher, model, combiner)
         combined = combiner.combine(y, oof, hits)
         np.save(ARTIFACTS_DIR / f"{args.name}_combined_oof.npy", combined)

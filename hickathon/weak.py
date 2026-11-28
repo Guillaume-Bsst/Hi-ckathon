@@ -56,10 +56,17 @@ class ShrinkageCombiner:
     teacher the weight n / (n + s2 / t2). The line is fitted on the mean squared gap within groups of speeches with
     similar n, weighted by the inverse variance of each group mean (2 m^2 / count for Gaussian gaps): an unweighted
     fit on single speeches is dominated by the very noisy one- and two-word speeches.
+
+    The leaderboard scores with Lin's concordance correlation, which penalises a mismatch in mean and spread, and
+    averaging two noisy estimates narrows their spread. Once fitted, fit_scale maps the combined scores back, by one
+    affine map per target, onto the mean and spread of the teacher on the training speeches: the lexicon's own scale,
+    the only one observed without labels. The map does not change the order of the speeches.
     """
 
     k: np.ndarray = field(default_factory=lambda: np.ones(2))
     noise: dict = field(default_factory=dict)
+    scale_from: np.ndarray | None = None  # (2, n_targets): mean and std of the combined training scores
+    scale_to: np.ndarray | None = None  # (2, n_targets): mean and std of the teacher on the training speeches
 
     @staticmethod
     def _variance_line(gap2: np.ndarray, inv_n: np.ndarray, n_groups: int = 40) -> tuple[float, float]:
@@ -91,9 +98,28 @@ class ShrinkageCombiner:
         n = np.maximum(hits, 0.0)[:, None]
         return n / (n + self.k[None, :])
 
-    def combine(self, teacher: np.ndarray, student: np.ndarray, hits: np.ndarray) -> np.ndarray:
+    def blend(self, teacher: np.ndarray, student: np.ndarray, hits: np.ndarray) -> np.ndarray:
+        """Precision-weighted average of teacher and student, before any rescaling."""
         w = self.weights(hits)
         return (student + w * (teacher - student)).astype(np.float32)
+
+    def fit_scale(self, teacher: np.ndarray, blended: np.ndarray) -> "ShrinkageCombiner":
+        self.scale_from = np.stack([blended.mean(0), blended.std(0)]).astype(np.float64)
+        self.scale_to = np.stack([teacher.mean(0), teacher.std(0)]).astype(np.float64)
+        return self
+
+    def combine(self, teacher: np.ndarray, student: np.ndarray, hits: np.ndarray) -> np.ndarray:
+        out = self.blend(teacher, student, hits)
+        if self.scale_from is not None:
+            (m_from, s_from), (m_to, s_to) = self.scale_from, self.scale_to
+            out = (out - m_from) / s_from * s_to + m_to
+        return out.astype(np.float32)
+
+
+def fit_combiner(teacher: np.ndarray, student: np.ndarray, hits: np.ndarray) -> ShrinkageCombiner:
+    """Estimate k from the teacher-student gaps, then the map back onto the teacher's scale (training speeches)."""
+    combiner = ShrinkageCombiner().fit(teacher, student, hits)
+    return combiner.fit_scale(teacher, combiner.blend(teacher, student, hits))
 
 
 @dataclass
