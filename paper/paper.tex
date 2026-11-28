@@ -76,9 +76,10 @@ chambers and periods, never about individual members.
 (valence) and $r=\cvAroR$ (arousal): the source-language text and the English lexicon tell the same story.
 Table~\ref{tab:cv} shows the agreement and the weight left to the lexicon in each chamber. On the interim
 leaderboard (CCC), the lexicon scores \scoreLexiconTeacherVal\ for valence and \scoreLexiconTeacherAro\ for arousal,
-the affect index \scoreAffectIndexVal\ and \scoreAffectIndexAro: valence follows emotion words, while the reference
-arousal follows tone cues (exclamations, questions, emphasis, confrontation) much more than the lexicon. We submit
-the lexicon measure for valence and the affect index for arousal.
+the affect index \scoreAffectIndexVal\ and \scoreAffectIndexAro, and an index of punctuation alone (exclamation and
+question marks, interruptions) \scorePunctuationAro\ for arousal. Valence follows emotion words; the reference
+arousal follows punctuation more than any word list. We submit the lexicon for valence and the punctuation index for
+arousal.
 
 \begin{table}[h]
 \centering\small
@@ -114,8 +115,9 @@ transcription-blind one: the conclusion does not hinge on one measurement choice
 
 \textbf{Transcripts are not neutral.} \exclAsm\% of Assembly and \exclSen\% of Senate speeches contain an exclamation
 mark, against \exclUk\% in Hansard and \exclUs\% in the Congressional Record. This is an editorial convention, not a
-mood, and any model that reads punctuation would turn it into emotion; our lexicon teacher and our blind student do
-not.
+mood. Since the reference arousal itself rewards punctuation, comparing chambers with it would turn the French
+reporters' exclamation marks into agitation; our comparisons use the lexicon-based measure and its
+transcription-blind variant instead.
 
 \textbf{Over time.} Figure~\ref{fig:trends} shows a slow rise of arousal in the UK and US chambers since the 1990s. The
 Senate shows a level shift between 2002 and 2003 that neither length nor topic explains; we treat it as a likely change

@@ -1,10 +1,12 @@
 {
   "metric": "CCC",
-  "note": "Interim leaderboard scores read on HFactory (Lin's concordance correlation), typed in by hand.",
+  "note": "Interim leaderboard scores read on HFactory (Lin's concordance correlation), typed in by hand. The submission family_lexicon_punctuation.csv carries the lexicon-family index in its valence column and the punctuation index in its arousal column.",
   "scores": {
     "lexicon_teacher_val": 0.29,
     "lexicon_teacher_aro": 0.13,
     "affect_index_val": 0.26,
-    "affect_index_aro": 0.33
+    "affect_index_aro": 0.33,
+    "lexicon_family_val": 0.26,
+    "punctuation_aro": 0.45
   }
 }
