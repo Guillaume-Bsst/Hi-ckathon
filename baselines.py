@@ -3,7 +3,9 @@
 - lexicon_raw: mean NRC valence and arousal of the speech, as given by the organisers;
 - lexicon_teacher: the same with negated words partly reversed (hickathon.weak.LexiconTeacher);
 - lexicon_shrunk: the teacher shrunk towards the corpus mean by empirical Bayes, i.e. the full method with a
-  constant student, mapped back onto the teacher's scale. It shows what the student adds on top of shrinkage.
+  constant student, mapped back onto the teacher's scale. It shows what the student adds on top of shrinkage;
+- affect_index: equal-weight average of signed affect indicators (lexicon, framing, thanks, confrontation,
+  emphasis, exclamations...), on the teacher's scale (hickathon.weak.AffectIndex).
 
 Example:
     python baselines.py
@@ -13,7 +15,7 @@ import numpy as np
 
 from hickathon import data
 from hickathon.config import ID, SUBMISSIONS_DIR
-from hickathon.weak import LexiconTeacher, fit_combiner, lexicon_hits
+from hickathon.weak import AffectIndex, LexiconTeacher, fit_combiner, lexicon_hits
 
 
 def main() -> None:
@@ -27,7 +29,11 @@ def main() -> None:
     raw = test.select("nrc_V_mean", "nrc_A_mean").to_numpy().astype(np.float32)
     taught = teacher.scores(test)
     shrunk = combiner.combine(taught, np.broadcast_to(y_train.mean(0), taught.shape), lexicon_hits(test))
-    for name, pred in {"lexicon_raw": raw, "lexicon_teacher": taught, "lexicon_shrunk": shrunk}.items():
+    affect = AffectIndex().fit(train, y_train).scores(test)
+    print(f"correlation of the affect index with the teacher: "
+          f"{[round(float(np.corrcoef(affect[:, j], taught[:, j])[0, 1]), 3) for j in range(2)]}")
+    for name, pred in {"lexicon_raw": raw, "lexicon_teacher": taught, "lexicon_shrunk": shrunk,
+                       "affect_index": affect}.items():
         print(f"{name}: mean {np.round(pred.mean(0), 4).tolist()}, std {np.round(pred.std(0), 4).tolist()}")
         data.write_submission(test.get_column(ID), pred, SUBMISSIONS_DIR / f"{name}.csv")
 

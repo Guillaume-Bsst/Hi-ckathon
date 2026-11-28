@@ -139,3 +139,60 @@ class WeakEmotionModel:
 
     def predict(self, df: pl.DataFrame) -> np.ndarray:
         return self.predict_parts(df)["combined"]
+
+
+# Signed indicators of each emotion among the organisers' companion measures: +1 when the measure should rise with the
+# emotion, -1 when it should fall. Signs are fixed in advance from the meaning of each measure, never from data.
+VALENCE_INDICATORS = {
+    "nrc_V_mean": 1, "nrc_V_fraction_above_060": 1, "nrc_V_fraction_below_040": -1,
+    "ctx_extreme_positive_fraction": 1, "ctx_extreme_negative_fraction": -1, "ctx_negative_high_arousal_fraction": -1,
+    "en_positive_frame_density": 1, "en_negative_frame_density": -1, "en_negative_positive_frame_ratio": -1,
+    "en_thanks_density": 1, "en_cooperation_density": 1, "en_confrontation_density": -1, "en_negation_density": -1,
+    "en_polite_address_density": 1, "native_positive_frame_density": 1, "native_negative_frame_density": -1,
+}
+AROUSAL_INDICATORS = {
+    "nrc_A_mean": 1, "nrc_A_fraction_above_060": 1, "nrc_A_fraction_below_040": -1, "nrc_V_mean_abs_neutral": 1,
+    "ctx_high_arousal_fraction": 1, "ctx_lexical_emotional_magnitude_mean": 1, "ctx_negative_high_arousal_fraction": 1,
+    "exclamation_density": 1, "en_exclamation_sentence_fraction": 1, "en_question_sentence_fraction": 1,
+    "en_emphasis_density": 1, "en_intensifier_density": 1, "en_confrontation_density": 1,
+    "en_downtoner_density": -1, "en_hedging_density": -1, "native_interruption_cue": 1,
+}
+
+
+@dataclass
+class AffectIndex:
+    """Unit-weighted composite of signed affect indicators, on the lexicon teacher's scale.
+
+    Each indicator is mapped to normal scores by its quantiles on the training speeches (robust to the zeros and long
+    tails of word densities), multiplied by its sign, and the indicators are averaged with equal weights: the classic
+    choice when no criterion is available to weight them. The average is then mapped onto the mean and spread of the
+    lexicon teacher. (The first principal component is not used: it measures emotional intensity, positive and
+    negative words loading together, rather than valence.)
+    """
+
+    indicators: tuple[dict, dict] = (VALENCE_INDICATORS, AROUSAL_INDICATORS)
+    transforms: list = field(default_factory=list)
+    scale: list = field(default_factory=list)
+
+    def _composite(self, df: pl.DataFrame, j: int) -> np.ndarray:
+        cols = list(self.indicators[j])
+        signs = np.array([self.indicators[j][c] for c in cols], dtype=np.float64)
+        z = self.transforms[j].transform(df.select(cols).to_numpy().astype(np.float64))
+        return (z * signs).mean(1)
+
+    def fit(self, df: pl.DataFrame, teacher: np.ndarray) -> "AffectIndex":
+        from sklearn.preprocessing import QuantileTransformer
+
+        self.transforms, self.scale = [], []
+        for j, ind in enumerate(self.indicators):
+            qt = QuantileTransformer(n_quantiles=1000, output_distribution="normal", subsample=200_000, random_state=0)
+            self.transforms.append(qt.fit(df.select(list(ind)).to_numpy().astype(np.float64)))
+            c = self._composite(df, j)
+            self.scale.append((c.mean(), c.std(), float(teacher[:, j].mean()), float(teacher[:, j].std())))
+        return self
+
+    def scores(self, df: pl.DataFrame) -> np.ndarray:
+        out = []
+        for j, (m_from, s_from, m_to, s_to) in enumerate(self.scale):
+            out.append((self._composite(df, j) - m_from) / s_from * s_to + m_to)
+        return np.column_stack(out).astype(np.float32)
