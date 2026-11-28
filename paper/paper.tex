@@ -49,10 +49,10 @@ penalises a wrong spread.
 (for example thanks $+$, confrontation $-$ for valence; exclamation marks $+$ for arousal), and compared them on the
 leaderboard.
 
-\textbf{Cost.} Training takes \trainMinutes\ minutes on one GPU (\trainGpuKwh\ kWh). Predicting 10\,000 speeches
+\textbf{Frugality.} Training takes \trainMinutes\ minutes on one GPU (\trainGpuKwh\ kWh). Predicting 10\,000 speeches
 takes about 15 seconds on a CPU. We did not use any pre-trained model.
 
-\textbf{Checks.} We give the results for each chamber separately. We also retrained the text model without
+\textbf{Robustness and fairness.} We give the results for each chamber separately. We also retrained the text model without
 punctuation, to see if our comparisons depend on how the speeches are transcribed. We only talk about chambers, never
 about individual MPs.
 
@@ -94,7 +94,8 @@ So a measure based on punctuation (like the reference arousal, apparently) would
 \vspace{-0.8em}
 \end{figure}
 
-\textbf{Limits.} Our score depends on a lexicon, and French speeches are scored through an English translation. With
-some human labels we could check it properly. Next steps would be to look at speakers and at events like elections.
+\textbf{Limits and biases.} Our score depends on a lexicon (and its biases), French speeches are scored through an
+English translation, and transcription rules differ between chambers. With some human labels we could check it
+properly. The results are experimental and are not a judgement of the people concerned. Next steps would be to look at speakers and at events like elections.
 
 \end{document}

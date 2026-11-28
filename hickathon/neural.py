@@ -1,3 +1,5 @@
+# The present code is developed during a contest called « HI!CKATHON » organized at the request of HEC Paris and
+# Institut Polytechnique de Paris, in the context of the Hi ! PARIS Center. Licence: GNU LGPL v3 (see LICENSE).
 """Transformer trained from scratch on the speeches: our own BPE tokenizer and a small encoder.
 
 No pre-trained weights are used anywhere: the tokenizer vocabulary and every network weight are learned from the

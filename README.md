@@ -4,7 +4,7 @@
 > Institut Polytechnique de Paris, in the context of the Hi ! PARIS Center.
 
 Team 31. Code released under the GNU LGPL v3 (see `LICENSE` and `COPYING`).
-Reference repository of the event: Hi!ckathon #7 public GitHub repository (Hi! PARIS).
+Reference repository of the event: Hi! PARIS Hi!ckathon public GitHub repository, https://github.com/hi-paris/Hickathon
 
 ## Task
 

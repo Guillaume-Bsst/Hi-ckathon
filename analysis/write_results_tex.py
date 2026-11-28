@@ -1,3 +1,5 @@
+# The present code is developed during a contest called « HI!CKATHON » organized at the request of HEC Paris and
+# Institut Polytechnique de Paris, in the context of the Hi ! PARIS Center. Licence: GNU LGPL v3 (see LICENSE).
 """Write paper/results.tex: every number quoted in the paper, as LaTeX macros, from the run artifacts.
 
 Without a trained model (no artifacts/{name}_cv.json, or --draft), the model numbers are left as ?? and

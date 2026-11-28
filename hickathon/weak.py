@@ -1,3 +1,5 @@
+# The present code is developed during a contest called « HI!CKATHON » organized at the request of HEC Paris and
+# Institut Polytechnique de Paris, in the context of the Hi ! PARIS Center. Licence: GNU LGPL v3 (see LICENSE).
 """Weak supervision: the organisers give no training labels, so reference scores are built from the NRC lexicon.
 
 Three pieces:

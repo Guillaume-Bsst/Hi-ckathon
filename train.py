@@ -1,3 +1,5 @@
+# The present code is developed during a contest called « HI!CKATHON » organized at the request of HEC Paris and
+# Institut Polytechnique de Paris, in the context of the Hi ! PARIS Center. Licence: GNU LGPL v3 (see LICENSE).
 """Train the emotion model with K-fold cross-validation and write a leaderboard submission.
 
 The contest gives no training labels, so the default use is weak supervision (see hickathon/weak.py): the student

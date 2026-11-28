@@ -1,3 +1,5 @@
+# The present code is developed during a contest called « HI!CKATHON » organized at the request of HEC Paris and
+# Institut Polytechnique de Paris, in the context of the Hi ! PARIS Center. Licence: GNU LGPL v3 (see LICENSE).
 """Paper figures, drawn from the aggregates in docs/data/ (same numbers as the web page).
 
 Example:

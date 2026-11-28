@@ -1,3 +1,5 @@
+# The present code is developed during a contest called « HI!CKATHON » organized at the request of HEC Paris and
+# Institut Polytechnique de Paris, in the context of the Hi ! PARIS Center. Licence: GNU LGPL v3 (see LICENSE).
 """Label-free lexicon baselines, written as leaderboard submissions (no training needed).
 
 - lexicon_raw: mean NRC valence and arousal of the speech, as given by the organisers;
