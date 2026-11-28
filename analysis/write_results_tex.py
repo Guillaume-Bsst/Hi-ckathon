@@ -121,7 +121,7 @@ def main() -> None:
     import re
 
     used = set()
-    for tex in (ROOT / "paper").glob("*.tex"):
+    for tex in (p for p in (ROOT / "paper").glob("*.tex") if p.name != "results.tex"):
         used |= set(re.findall(r"\\((?:cv|gap|excl|rob|blind|train|stage|nTrain|nSpeeches|shrinkK|teacherWeight|"
                                r"combinedTeacher|score)[A-Za-z]*)", tex.read_text()))
     missing = sorted(used - set(m))
