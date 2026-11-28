@@ -19,9 +19,11 @@ kind of speech, and that does not mistake a transcription rule for an emotion.
 ## 0:55 to 1:45, what we built (speaker 2)
 
 We are team 31, Feeling the Chamber.
-First, a predictor of the valence and arousal of a speech, trained from scratch on 870,000 speeches: no pre-trained
-language model, [N] minutes on a single GPU, [X] kWh. It reaches a correlation of [r] with the reference scores,
-and it is about as accurate for each of the four chambers.
+First, a measure of the valence and arousal of a speech, with a twist: we were given no emotion labels at all. So an
+emotion lexicon plays the teacher, and a text model trained from scratch, which never sees that lexicon, plays the
+student: it reads the original French or English and agrees with the lexicon at r = [r]. We then trust the lexicon
+in long speeches, where it averages many words, and the student in short ones. No pre-trained model, no annotation,
+[N] minutes on a single GPU, [X] kWh.
 Second, a comparison protocol. We tag every speech with one of ten policy themes, in French, English and Italian, and
 we compare parliaments only between speeches of the same theme, period and length.
 Third, an audit: we retrain the model without any punctuation or stage direction. If a gap survives, it is not a
