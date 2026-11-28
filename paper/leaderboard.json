@@ -1,0 +1,10 @@
+{
+  "metric": "CCC",
+  "note": "Interim leaderboard scores read on HFactory (Lin's concordance correlation), typed in by hand.",
+  "scores": {
+    "lexicon_teacher_val": 0.29,
+    "lexicon_teacher_aro": 0.13,
+    "affect_index_val": 0.26,
+    "affect_index_aro": 0.33
+  }
+}

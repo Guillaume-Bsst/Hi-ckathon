@@ -158,6 +158,22 @@ AROUSAL_INDICATORS = {
     "en_downtoner_density": -1, "en_hedging_density": -1, "native_interruption_cue": 1,
 }
 
+# Narrower families, to find which kind of signal the reference scores follow.
+LEXICON_DISTRIBUTION_VALENCE = {
+    "nrc_V_mean": 1, "nrc_V_median": 1, "nrc_V_q10": 1, "nrc_V_q90": 1, "nrc_V_fraction_above_060": 1,
+    "nrc_V_fraction_below_040": -1, "ctx_extreme_positive_fraction": 1, "ctx_extreme_negative_fraction": -1,
+    "ctx_negative_high_arousal_fraction": -1,
+}
+PUNCTUATION_AROUSAL = {
+    "exclamation_density": 1, "en_exclamation_sentence_fraction": 1, "native_exclamation_sentence_fraction": 1,
+    "question_density": 1, "en_question_sentence_fraction": 1, "repeated_punctuation_density": 1,
+    "native_interruption_cue": 1,
+}
+INDICATOR_SETS = {
+    "affect_index": (VALENCE_INDICATORS, AROUSAL_INDICATORS),
+    "family_lexicon_punctuation": (LEXICON_DISTRIBUTION_VALENCE, PUNCTUATION_AROUSAL),
+}
+
 
 @dataclass
 class AffectIndex:
