@@ -112,6 +112,7 @@ class EmotionModel:
     transcription_blind: bool = False
     lexicon_blind: bool = False
     neural_epochs: int = 4
+    pretrain_epochs: int = 0
     n_folds: int = 5
     seed: int = 2026
     boost: BoostParams = field(default_factory=BoostParams)
@@ -129,8 +130,11 @@ class EmotionModel:
     def _design(self, X: np.ndarray, *stage_preds: np.ndarray | None) -> np.ndarray:
         return np.hstack([X] + [p for p in stage_preds if p is not None])
 
-    def fit(self, df: pl.DataFrame, y: np.ndarray) -> np.ndarray:
-        """Cross-validate the whole stack, then refit it on all rows. Returns out-of-fold predictions."""
+    def fit(self, df: pl.DataFrame, y: np.ndarray, unlabelled_texts: list[str] | None = None) -> np.ndarray:
+        """Cross-validate the whole stack, then refit it on all rows. Returns out-of-fold predictions.
+
+        unlabelled_texts (e.g. the test and Italian speeches) only serve the tokenizer and the masked-word
+        pre-training of the transformer, when pretrain_epochs > 0."""
         t0 = time.time()
         df = add_engineered(df)
         self.columns = tabular_columns(df, self.transcription_blind, self.lexicon_blind)
@@ -144,8 +148,11 @@ class EmotionModel:
         X_tab = to_matrix(df, self.columns)
         neural_oof = None
         if self.use_neural:
-            self.neural_stage = NeuralStage(epochs=self.neural_epochs, seed=self.seed)
-            neural_oof = self.neural_stage.fit_oof(texts, X_tab, y, folds)
+            self.neural_stage = NeuralStage(epochs=self.neural_epochs, seed=self.seed,
+                                            pretrain_epochs=self.pretrain_epochs)
+            extra = unlabelled_texts or []
+            extra = blind_text(extra) if self.transcription_blind else extra
+            neural_oof = self.neural_stage.fit_oof(texts, X_tab, y, folds, unlabelled_texts=extra)
             print(f"neural stage done ({time.time() - t0:.0f}s): {format_report(report(y, neural_oof))}", flush=True)
         self.stage_oof = {"text": text_oof, "neural": neural_oof}
         release_gpu_memory()

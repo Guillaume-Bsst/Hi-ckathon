@@ -19,7 +19,7 @@ import numpy as np
 import polars as pl
 
 from hickathon import data
-from hickathon.config import ARTIFACTS_DIR, ID, SOURCE, SUBMISSIONS_DIR
+from hickathon.config import ARTIFACTS_DIR, ID, SOURCE, SUBMISSIONS_DIR, TEXT
 from hickathon.frugality import EnergyMeter
 from hickathon.metrics import format_report, report, report_by_group
 from hickathon.models import EmotionModel
@@ -37,6 +37,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--no-text", action="store_true", help="skip the TF-IDF ridge stage")
     p.add_argument("--neural", action="store_true", help="add the from-scratch transformer stage (GPU)")
     p.add_argument("--neural-epochs", type=int, default=4)
+    p.add_argument("--pretrain-epochs", type=int, default=0,
+                   help="masked-word pre-training of the transformer on all speeches (train, test, Italy), no labels")
     p.add_argument("--transcription-blind", action="store_true",
                    help="ablation: drop punctuation and stage-direction signals from features and text")
     p.add_argument("--no-submission", action="store_true", help="do not predict the test set")
@@ -54,9 +56,13 @@ def main() -> None:
     print(f"train: {train.shape}, targets: {y.shape} ({'lexicon teacher' if args.weak else args.targets})", flush=True)
 
     model = EmotionModel(use_text=not args.no_text, use_neural=args.neural, neural_epochs=args.neural_epochs,
-                         transcription_blind=args.transcription_blind, lexicon_blind=args.weak, n_folds=args.folds)
+                         transcription_blind=args.transcription_blind, lexicon_blind=args.weak, n_folds=args.folds,
+                         pretrain_epochs=args.pretrain_epochs)
+    unlabelled = None
+    if args.neural and args.pretrain_epochs:
+        unlabelled = [t for split in ("test", "italy") for t in data.load(split).get_column(TEXT).to_list()]
     with EnergyMeter() as meter:
-        oof = model.fit(train, y)
+        oof = model.fit(train, y, unlabelled_texts=unlabelled)
     by_source = report_by_group(y, oof, train.get_column(SOURCE).to_numpy())
     for src, scores in by_source.items():
         print(f"  {src:12s} {format_report(scores)}")

@@ -1,7 +1,8 @@
 """Transformer trained from scratch on the speeches: our own BPE tokenizer and a small encoder.
 
-No pre-trained weights are used anywhere: the tokenizer vocabulary and every network weight are learned
-on the training speeches only.
+No pre-trained weights are used anywhere: the tokenizer vocabulary and every network weight are learned from the
+contest speeches. Optionally, the encoder is first pre-trained by masked-word prediction on every speech we have
+(training, test and Italian texts, no label involved), then fine-tuned on the training scores.
 """
 
 import math
@@ -14,7 +15,7 @@ from tokenizers import Tokenizer, models, normalizers, pre_tokenizers, trainers
 
 from .metrics import format_report, report
 
-PAD, CLS = "[PAD]", "[CLS]"
+PAD, CLS, MASK = "[PAD]", "[CLS]", "[MASK]"
 
 
 class SpeechTokenizer:
@@ -29,7 +30,7 @@ class SpeechTokenizer:
         tok = Tokenizer(models.BPE(unk_token=None))
         tok.normalizer = normalizers.NFC()
         tok.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=True)
-        trainer = trainers.BpeTrainer(vocab_size=self.vocab_size, special_tokens=[PAD, CLS], min_frequency=3,
+        trainer = trainers.BpeTrainer(vocab_size=self.vocab_size, special_tokens=[PAD, CLS, MASK], min_frequency=3,
                                       initial_alphabet=pre_tokenizers.ByteLevel.alphabet(), show_progress=False)
         tok.train_from_iterator(texts, trainer=trainer)
         self.tok = tok
@@ -66,10 +67,14 @@ class SpeechEncoder(nn.Module):
         self.tab = nn.Sequential(nn.Linear(n_tabular, d_model), nn.GELU(), nn.Dropout(dropout))
         self.head = nn.Sequential(nn.Linear(3 * d_model, d_model), nn.GELU(), nn.Dropout(dropout), nn.Linear(d_model, n_out))
 
+    def encode(self, ids: torch.Tensor) -> torch.Tensor:
+        """Contextual token states (batch, length, d_model)."""
+        pos = torch.arange(ids.shape[1], device=ids.device)
+        return self.norm(self.encoder(self.embed(ids) + self.pos(pos), src_key_padding_mask=ids == 0))
+
     def forward(self, ids: torch.Tensor, tab: torch.Tensor) -> torch.Tensor:
         mask = ids == 0
-        pos = torch.arange(ids.shape[1], device=ids.device)
-        h = self.norm(self.encoder(self.embed(ids) + self.pos(pos), src_key_padding_mask=mask))
+        h = self.encode(ids)
         keep = (~mask).unsqueeze(-1).float()
         mean = (h * keep).sum(1) / keep.sum(1).clamp(min=1.0)
         return self.head(torch.cat([h[:, 0], mean, self.tab(tab)], dim=-1))
@@ -83,6 +88,16 @@ def _pad(seqs: list[list[int]]) -> torch.Tensor:
     return out
 
 
+def _bucketed_batches(lengths: np.ndarray, rows: np.ndarray, batch_size: int, rng: np.random.Generator) -> list:
+    """Shuffle, sort by length within chunks of 50 batches (less padding), then shuffle the batches."""
+    perm = rows[rng.permutation(len(rows))]
+    chunks = [perm[i : i + batch_size * 50] for i in range(0, len(perm), batch_size * 50)]
+    order = np.concatenate([c[np.argsort(lengths[c], kind="stable")] for c in chunks])
+    batches = [order[i : i + batch_size] for i in range(0, len(order), batch_size)]
+    rng.shuffle(batches)
+    return batches
+
+
 def _batches(order: np.ndarray, ids: list[list[int]], batch_size: int):
     for start in range(0, len(order), batch_size):
         idx = order[start : start + batch_size]
@@ -92,10 +107,13 @@ def _batches(order: np.ndarray, ids: list[list[int]], batch_size: int):
 class NeuralStage:
     """K-fold training of SpeechEncoder; fold models are averaged at prediction time."""
 
-    def __init__(self, epochs: int = 3, batch_size: int = 256, lr: float = 5e-4, max_len: int = 192, seed: int = 2026):
+    def __init__(self, epochs: int = 3, batch_size: int = 256, lr: float = 5e-4, max_len: int = 192, seed: int = 2026,
+                 pretrain_epochs: int = 0):
         self.epochs, self.batch_size, self.lr, self.max_len, self.seed = epochs, batch_size, lr, max_len, seed
+        self.pretrain_epochs = pretrain_epochs
         self.tokenizer = SpeechTokenizer(max_len=max_len)
         self.models: list[dict] = []
+        self.pretrained: dict | None = None
         self.tab_mean = self.tab_std = self.y_mean = self.y_std = None
         self.n_tabular = 0
 
@@ -118,9 +136,50 @@ class NeuralStage:
                 out[idx] = pred.float().cpu().numpy()
         return out * self.y_std + self.y_mean
 
-    def _train_one(self, ids, tab, y, tr, va, device) -> tuple[dict, np.ndarray]:
+    def pretrain(self, ids: list[list[int]], device: str, mask_prob: float = 0.15) -> None:
+        """Masked-word pre-training of the encoder on unlabelled speeches (BERT-style 80/10/10 corruption)."""
         torch.manual_seed(self.seed)
         model = self._new_model().to(device)
+        bias = nn.Parameter(torch.zeros(self.tokenizer.vocab_size, device=device))
+        opt = torch.optim.AdamW(list(model.parameters()) + [bias], lr=self.lr, weight_decay=0.01)
+        steps = self.pretrain_epochs * math.ceil(len(ids) / self.batch_size)
+        sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=self.lr, total_steps=steps, pct_start=0.05)
+        rng = np.random.default_rng(self.seed)
+        lengths = np.array([len(s) for s in ids])
+        mask_id, n_special = self.tokenizer.tok.token_to_id(MASK), 3
+        model.train()
+        for epoch in range(self.pretrain_epochs):
+            t0, total, count = time.time(), 0.0, 0
+            for idx in _bucketed_batches(lengths, np.arange(len(ids)), self.batch_size, rng):
+                target = _pad([ids[i] for i in idx]).to(device)
+                chosen = (torch.rand(target.shape, device=device) < mask_prob) & (target >= n_special)
+                if not chosen.any():
+                    continue
+                roll = torch.rand(target.shape, device=device)
+                inputs = torch.where(chosen & (roll < 0.8), torch.full_like(target, mask_id), target)
+                random_ids = torch.randint(n_special, self.tokenizer.vocab_size, target.shape, device=device)
+                inputs = torch.where(chosen & (roll >= 0.8) & (roll < 0.9), random_ids, inputs)
+                with torch.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=device == "cuda"):
+                    h = model.encode(inputs)[chosen]
+                    logits = h @ model.embed.weight.T + bias
+                loss = nn.functional.cross_entropy(logits.float(), target[chosen])
+                opt.zero_grad(set_to_none=True)
+                loss.backward()
+                nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                opt.step()
+                sched.step()
+                total, count = total + loss.item(), count + 1
+            print(f"  pre-training epoch {epoch}: masked-word loss {total / max(count, 1):.3f} "
+                  f"({time.time() - t0:.0f}s)", flush=True)
+        keep = ("embed.", "pos.", "encoder.", "norm.")
+        self.pretrained = {k: v.detach().cpu().clone() for k, v in model.state_dict().items() if k.startswith(keep)}
+
+    def _train_one(self, ids, tab, y, tr, va, device) -> tuple[dict, np.ndarray]:
+        torch.manual_seed(self.seed)
+        model = self._new_model()
+        if self.pretrained is not None:
+            model.load_state_dict(self.pretrained, strict=False)
+        model = model.to(device)
         opt = torch.optim.AdamW(model.parameters(), lr=self.lr, weight_decay=0.01)
         steps = self.epochs * math.ceil(len(tr) / self.batch_size)
         sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=self.lr, total_steps=steps, pct_start=0.05)
@@ -130,14 +189,8 @@ class NeuralStage:
         for epoch in range(self.epochs):
             model.train()
             t0 = time.time()
-            # bucket by length for speed, then shuffle the buckets
-            perm = tr[rng.permutation(len(tr))]
-            chunks = [perm[i : i + self.batch_size * 50] for i in range(0, len(perm), self.batch_size * 50)]
-            order = np.concatenate([c[np.argsort(lengths[c], kind="stable")] for c in chunks])
-            batches = [order[i : i + self.batch_size] for i in range(0, len(order), self.batch_size)]
-            rng.shuffle(batches)
             total = 0.0
-            for idx in batches:
+            for idx in _bucketed_batches(lengths, tr, self.batch_size, rng):
                 ids_b = _pad([ids[i] for i in idx]).to(device)
                 with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
                     pred = model(ids_b, torch.from_numpy(tab[idx]).to(device))
@@ -158,13 +211,21 @@ class NeuralStage:
         return state, (pred_va if len(va) else None)
 
     def fit_oof(self, texts: list[str], tab: np.ndarray, y: np.ndarray, folds, device: str = "cuda",
-                refit_full: bool = True) -> np.ndarray:
+                refit_full: bool = True, unlabelled_texts: list[str] | None = None) -> np.ndarray:
         """Learn the tokenizer, train one network per fold and return out-of-fold predictions.
 
-        With refit_full, a last network is trained on every row and used alone at prediction time (five times
-        cheaper than averaging the fold networks, which matters for CPU inference)."""
-        self.tokenizer.fit(texts)
+        With unlabelled_texts and pretrain_epochs > 0, the tokenizer and a masked-word pre-training of the encoder use
+        those texts too, and every network starts from the pre-trained encoder. With refit_full, a last network is
+        trained on every row and used alone at prediction time (five times cheaper than averaging the fold networks,
+        which matters for CPU inference)."""
+        extra = unlabelled_texts or []
+        self.tokenizer.fit(texts + extra)
         ids = self.tokenizer.encode(texts)
+        if self.pretrain_epochs > 0:
+            self.n_tabular = tab.shape[1]
+            t0 = time.time()
+            self.pretrain(ids + self.tokenizer.encode(extra), device)
+            print(f"  pre-training on {len(texts) + len(extra)} speeches done ({time.time() - t0:.0f}s)", flush=True)
         self.tab_mean, self.tab_std = np.nanmean(tab, 0), np.nanstd(tab, 0) + 1e-6
         self.y_mean, self.y_std = y.mean(0), y.std(0)
         self.n_tabular = tab.shape[1]
@@ -179,6 +240,7 @@ class NeuralStage:
             state, _ = self._train_one(ids, tab, y, np.arange(len(y)), np.array([], dtype=int), device)
             self.models = [state]
             print("  neural refit on all rows done", flush=True)
+        self.pretrained = None  # only needed to initialise the networks; keeps the saved model small
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
         return oof
