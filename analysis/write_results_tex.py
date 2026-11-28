@@ -88,7 +88,7 @@ def main() -> None:
     if board_path.exists():  # scores read on the HFactory leaderboard, typed in by hand
         board = json.loads(board_path.read_text())
         for name, score in board.get("scores", {}).items():
-            m["score" + "".join(w.capitalize() for w in name.split("_"))] = fmt(score, 4)
+            m["score" + "".join(w.capitalize() for w in name.split("_"))] = fmt(score, 2)
         m["scoreMetric"] = board.get("metric", "score")
 
     blind_path = ARTIFACTS_DIR / f"{args.blind}_cv.json"

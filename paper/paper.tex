@@ -1,127 +1,90 @@
 \documentclass[10pt,twocolumn]{article}
 \input{preamble}
 \input{results}
-\title{\vspace{-1.3cm}\Large\bfseries Feeling the Chamber: comparing emotion across five parliaments, without labels}
+\title{\vspace{-1.3cm}\Large\bfseries Emotion in parliamentary speeches without labels}
 \author{\parbox{\dimexpr\textwidth-2\tabcolsep}{\centering\small\team}}
 \date{\vspace{-0.9cm}}
 \begin{document}
 \maketitle
 
 \section{Overview}
-\textbf{Problem.} Political speech is said to be getting angrier, in parliaments as on social media. Checking this
-claim needs a measure of emotion that can be computed on millions of speeches and compared across countries. Three
-things make it hard. No speech comes with an emotion label: the contest gives none, so the measure must be built and
-justified without ground truth. A plain comparison of averages mixes what members say, what they talk about, and how
-the reporters of each chamber write their words down. And a model that reads punctuation turns these editorial
-conventions into emotion.
+\textbf{Problem.} People often say that politics is getting angrier. We wanted to check if some parliaments are more
+emotional than others, and if this changes over time. For this we need a score of valence (positive or negative)
+and arousal (calm or agitated) for each speech. The problem is that the contest data has no emotion labels, so we
+cannot train a normal supervised model. Also, comparing raw averages between chambers is not fair: they do not talk
+about the same topics, the speeches do not have the same length, and they are not transcribed the same way.
 
-\textbf{Our solution.} (1) A label-free, frugal measure of valence (pleasant or unpleasant) and arousal (calm or
-agitated): an emotion lexicon acts as a teacher, a text model trained from scratch learns it without ever seeing the
-lexicon, and an empirical-Bayes rule combines the two according to how much evidence each speech carries.
-(2) A like-for-like protocol to compare parliaments: gaps are estimated between speeches of the same topic, period
-and length, and audited with a model that cannot see punctuation. (3) An interactive web page to explore the results
-by chamber, theme and year.
+\textbf{Our solution.} We build a score without labels. We start from an emotion lexicon (NRC), we train our own
+text model to reproduce it, and we mix the two depending on the length of the speech. Then we compare the chambers
+on speeches with the same topic, period and length. Results are on a small web page.
 
-\textbf{Team.} Team 31 of Hi!ckathon \#7: Guillaume Besset, Alexandre Blandel, Côme Chauvelle, Elisa de Aragao Bibay,
-Carla Guinea Carranza, Maxime Quille and Guillaume Rouzade.
+\textbf{Team.} Team 31: Guillaume Besset, Alexandre Blandel, Côme Chauvelle, Elisa de Aragao Bibay, Carla Guinea
+Carranza, Maxime Quille and Guillaume Rouzade.
 
 \setcounter{section}{2}
 \section{Scientific approach}
-\textbf{Data.} 869\,896 training and 372\,812 test speeches, one quarter from each chamber (FR National Assembly
-2007--2024, FR Senate 1996--2026, UK House of Commons 1988--2019, US Congress 1994--2024), and 438\,394 Italian
-speeches (2006--2022) for comparison. Each speech has its cleaned text, a date and 214 companion measures (length,
-punctuation, NRC lexicon scores computed on an English version of the text, pronouns, GloVe averages). We add a topic
-from the organisers' dictionary of 10 themes (50 terms each, in French, English and Italian): word-bounded matches,
-acronyms case-sensitive, polysemous terms at half weight, dominant theme kept when its score reaches 1.
+\textbf{Data.} 869\,896 train and 372\,812 test speeches from four chambers (FR National Assembly, FR Senate, UK
+Commons, US Congress, about one quarter each) and 438\,394 Italian speeches. Each speech comes with its text, a date
+and 214 features given by the organisers. We added a topic with the organisers' dictionary of 10 themes (we count the
+dictionary words in each speech and keep the most frequent theme).
 
-\textbf{Teacher.} For each speech, the mean NRC valence and arousal of its $n$ lexicon words, with half of the valence
-of negated words reversed (``not good'' is negative, but milder than ``bad''):
-$T_v=\bar v+\tfrac12\,h\,(1-2\bar v_{\neg})$, where $h$ is the share of lexicon words within four tokens after a
-negation and $\bar v_{\neg}$ their mean valence. Its weakness is noise: half of the French speeches have fewer than
-ten lexicon words.
+\textbf{Lexicon score (``teacher'').} The organisers give the mean NRC valence and arousal of the words of each
+speech. We only changed one thing: words just after a negation (``not good'') get half of their valence reversed.
+The problem of this score is that short speeches have very few lexicon words, so it is noisy (half of the French
+speeches have less than 10 lexicon words).
 
-\textbf{Student.} A three-stage stack trained from scratch on the teacher's scores, with \emph{every} lexicon measure
-removed from its inputs. (a) Ridge regression on word (1--2) and character (2--5) TF-IDF n-grams of the
-source-language text. (b) Our own byte-level BPE tokenizer (32k) and a 4-layer transformer encoder ($d=256$), joined
-with the non-lexical measures. (c) XGBoost on these measures and the out-of-fold outputs of (a) and (b). All
-predictions used downstream are out-of-fold (5 shuffled folds). The student reads the original French or English;
-the teacher reads English lexicon words: two different views of the same speech.
+\textbf{Text model (``student'').} We train a model to predict the lexicon score from the text, without giving it
+the lexicon features. It uses a TF-IDF + ridge regression, a small transformer that we train from scratch (our own
+tokenizer, 4 layers), and XGBoost on top with the other features. We use 5-fold cross-validation and only
+out-of-fold predictions.
 
-\textbf{Combination.} The teacher is a mean over $n$ words, so its noise variance falls like $\sigma^2/n$; the
-student's error $\tau^2$ does not depend on $n$. Then $\mathrm{E}[(T-S)^2\mid n]=\tau^2+\sigma^2/n$, a line in $1/n$
-that we fit on the training speeches (weighted least squares on 40 groups of similar $n$). The precision-weighted
-estimate is
-\[ \hat y = S + \frac{n}{n+k}\,(T-S), \qquad k=\sigma^2/\tau^2, \]
-with $k=\shrinkKVal$ for valence and $\shrinkKAro$ for arousal: a one-line French reply leans on the student, a long
-Commons speech on the lexicon. The leaderboard metric, Lin's concordance correlation (CCC), also penalises a
-mismatch in mean and spread, and averaging narrows the spread: a final affine map per target puts $\hat y$ back on the
-mean and standard deviation of the teacher, the only scale observed without labels. It keeps the order of the
-speeches. No label is used at any step.
+\textbf{Mixing the two.} For a speech with $n$ lexicon words we use
+$\hat y = S + \frac{n}{n+k}(T - S)$, where $T$ is the lexicon score and $S$ the text model. So long speeches mostly
+keep the lexicon and short ones mostly use the text model. We estimate $k$ from the data, by looking at how the gap
+between $T$ and $S$ decreases with $n$ ($k=\shrinkKVal$ for valence, $\shrinkKAro$ for arousal). At the end we
+rescale the scores to the mean and standard deviation of the lexicon, because the leaderboard metric (CCC) also
+penalises a wrong spread.
 
-\textbf{A second measure.} An equal-weight average of 16 signed affect indicators among the companion measures
-(lexicon, positive and negative framing, thanks, confrontation, emphasis, exclamations, hedging), each mapped to
-normal scores by its quantiles, its sign fixed in advance from its meaning, and put on the lexicon's scale.
+\textbf{Other indices.} We also tried simple averages of some of the given features, each with a sign chosen by hand
+(for example thanks $+$, confrontation $-$ for valence; exclamation marks $+$ for arousal), and compared them on the
+leaderboard.
 
-\textbf{Frugality.} Training takes \trainMinutes\ minutes on one consumer GPU, for \trainGpuKwh\ kWh of measured GPU
-energy and \trainCpuHours\ CPU core-hours. Inference on 10\,000 speeches takes 15\,s on a CPU. No pre-trained model
-and no large language model are used.
+\textbf{Cost.} Training takes \trainMinutes\ minutes on one GPU (\trainGpuKwh\ kWh). Predicting 10\,000 speeches
+takes about 15 seconds on a CPU. We did not use any pre-trained model.
 
-\textbf{Robustness and fairness.} Every result is reported per chamber. We retrain the student without any punctuation
-or stage-direction signal (such features removed, punctuation stripped from the text): a gap between parliaments that
-survives this \emph{transcription-blind} measure does not come from how reporters write. All statements are about
-chambers and periods, never about individual members.
+\textbf{Checks.} We give the results for each chamber separately. We also retrained the text model without
+punctuation, to see if our comparisons depend on how the speeches are transcribed. We only talk about chambers, never
+about individual MPs.
 
 \section{Results and future potential}
-\textbf{Measurement.} Without seeing the lexicon, the student reproduces the teacher out of fold with $r=\cvValR$
-(valence) and $r=\cvAroR$ (arousal): the source-language text and the English lexicon tell the same story.
-Table~\ref{tab:cv} shows the agreement and the weight left to the lexicon in each chamber. On the interim
-leaderboard (CCC), the lexicon scores \scoreLexiconTeacherVal\ for valence and \scoreLexiconTeacherAro\ for arousal,
-the affect index \scoreAffectIndexVal\ and \scoreAffectIndexAro, and an index of punctuation alone (exclamation and
-question marks, interruptions) \scorePunctuationAro\ for arousal. Valence follows emotion words; the reference
-arousal follows punctuation more than any word list. We submit the lexicon for valence and the punctuation index for
-arousal.
+\textbf{Scores.} The text model reproduces the lexicon score quite well even without seeing it ($r=\cvValR$ for
+valence, $\cvAroR$ for arousal, out of fold). On the interim leaderboard (CCC), the lexicon gets
+\scoreLexiconTeacherVal\ for valence and \scoreLexiconTeacherAro\ for arousal, our feature average
+\scoreAffectIndexVal\ and \scoreAffectIndexAro, and an average of punctuation features only (exclamation and question
+marks, interruptions) gets \scorePunctuationAro\ for arousal. So the reference arousal seems to follow punctuation
+more than words. Our scores stay far from the best teams: without labels and without pre-trained models we could not
+do much better.
 
-\begin{table}[h]
-\centering\small
-\caption{Student--teacher agreement (Pearson $r$, out of fold) and mean weight of the lexicon teacher (\%).}
-\label{tab:cv}
-\vspace{0.2em}
-\begin{tabular}{lcccc}
-\toprule
- & FR Asm. & FR Sen. & UK & US \\
-\midrule
-Valence $r$ & \cvValRAsm & \cvValRSen & \cvValRUk & \cvValRUs \\
-Arousal $r$ & \cvAroRAsm & \cvAroRSen & \cvAroRUk & \cvAroRUs \\
-Lexicon weight & \teacherWeightValAsm & \teacherWeightValSen & \teacherWeightValUk & \teacherWeightValUs \\
-\bottomrule
-\end{tabular}
-\vspace{-0.6em}
-\end{table}
-
-\textbf{Comparing parliaments.} Figure~\ref{fig:parl} shows the gap of each chamber to the UK Commons. Holding topic,
-period and length fixed changes the picture: the arousal gap of the National Assembly moves from \gapAroAsmRaw\ to
-\gapAroAsmAdj\ (in $10^{-3}$), that of the Senate from \gapAroSenRaw\ to \gapAroSenAdj. The adjusted Assembly gap is
-\robAroAsmLexicon\ with the lexicon alone, \robAroAsmModel\ with our measure and \robAroAsmBlind\ with the
-transcription-blind one: the conclusion does not hinge on one measurement choice.
+\textbf{Comparing parliaments.} Figure~\ref{fig:parl} shows the gap of each chamber to the UK Commons. When we compare
+speeches with the same topic, period and length, the arousal gap of the National Assembly goes from \gapAroAsmRaw\ to
+\gapAroAsmAdj\ (in $10^{-3}$) and the one of the Senate from \gapAroSenRaw\ to \gapAroSenAdj. With the lexicon alone
+the adjusted Assembly gap is \robAroAsmLexicon, and with the model without punctuation \robAroAsmBlind.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=\columnwidth]{figures/parliaments.pdf}
 \vspace{-1.6em}
-\caption{Gap to the UK Commons in mean emotion. Open: raw averages. Filled: same topic, 5-year period and length
-(95\% CI).}\label{fig:parl}
+\caption{Gap to the UK Commons. Open: raw averages. Filled: same topic, 5-year period and length (95\% CI).}
+\label{fig:parl}
 \vspace{-0.8em}
 \end{figure}
 
-\textbf{Transcripts are not neutral.} \exclAsm\% of Assembly and \exclSen\% of Senate speeches contain an exclamation
-mark, against \exclUk\% in Hansard and \exclUs\% in the Congressional Record. This is an editorial convention, not a
-mood. Since the reference arousal itself rewards punctuation, comparing chambers with it would turn the French
-reporters' exclamation marks into agitation; our comparisons use the lexicon-based measure and its
-transcription-blind variant instead.
+\textbf{Transcription.} \exclAsm\% of Assembly and \exclSen\% of Senate speeches have an exclamation mark, against
+\exclUk\% in the UK and \exclUs\% in the US. This is a writing convention of the French reporters, not more emotion.
+So a measure based on punctuation (like the reference arousal, apparently) would make the French look more agitated.
 
-\textbf{Over time.} Figure~\ref{fig:trends} shows a slow rise of arousal in the UK and US chambers since the 1990s. The
-Senate shows a level shift between 2002 and 2003 that neither length nor topic explains; we treat it as a likely change
-in the reporting format and only compare periods within a chamber after that date.
+\textbf{Over time.} Figure~\ref{fig:trends} shows the yearly mean arousal per chamber. The Senate has a jump around
+2002--2003 that we think comes from a change in how the debates were recorded.
 
 \begin{figure}[h]
 \centering
@@ -131,9 +94,7 @@ in the reporting format and only compare periods within a chamber after that dat
 \vspace{-0.8em}
 \end{figure}
 
-\textbf{Limits and next steps.} Without labels, our measure is anchored on a lexicon: it inherits its view of which
-words are pleasant or agitated, and the French speeches are scored through an English version. Agreement between two
-views is evidence, not proof. A few hundred speeches annotated by people would calibrate the scale and test the
-combination rule; speaker-level random effects and event studies around elections and crises are natural next steps.
+\textbf{Limits.} Our score depends on a lexicon, and French speeches are scored through an English translation. With
+some human labels we could check it properly. Next steps would be to look at speakers and at events like elections.
 
 \end{document}
