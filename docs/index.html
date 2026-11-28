@@ -95,8 +95,8 @@
   <div class="kicker">Hi!ckathon #7 · AI &amp; Democracy · Team 31</div>
   <h1>Feeling the Chamber</h1>
   <p class="lead">How emotional are parliamentary speeches, and does the answer depend on the parliament, the topic or the
-    year? We predict the valence and arousal of 1.5 million speeches from France, the UK, the US and Italy, then compare
-    them on a like-for-like basis.</p>
+    year? We measure the valence and arousal of 1.5 million speeches from France, the UK, the US and Italy, without a
+    single annotated example, then compare them on a like-for-like basis.</p>
   <div class="tiles" id="tiles"></div>
 </header>
 
@@ -173,16 +173,21 @@
 <section id="method">
   <h2>5. How we measure it</h2>
   <div class="card" id="method-text">
-    <p>Our model is trained from scratch on the provided speeches: no pre-trained language model. Two text readers, a
-      ridge regression on word and character n-grams and a small transformer with its own tokenizer, feed
-      gradient-boosted trees that also see the 214 companion measures, the date, the parliament and the topic. Every
-      number on this page is computed out of sample, and the whole model trains in about an hour on one GPU.</p>
+    <p>No speech comes with an emotion label, so the measure is built in three steps, without any. A
+      <b>teacher</b>: the mean valence and arousal of the speech's words in the NRC emotion lexicon, with negated words
+      partly reversed. A <b>student</b>, trained from scratch to reproduce the teacher without ever seeing the lexicon:
+      a ridge regression on word and character n-grams and a small transformer with its own tokenizer, both reading the
+      original French or English, feed gradient-boosted trees that also see the non-lexical companion measures, the
+      date, the parliament and the topic. A <b>combination</b>: the teacher is an average over few words in a short
+      speech and many in a long one, so we trust it in proportion, n / (n + k), and lean on the student otherwise, with
+      k estimated from the data. Every number on this page is computed out of sample, no pre-trained model is used, and
+      the whole pipeline trains in about an hour on one GPU.</p>
   </div>
   <div class="card" id="explain-card" hidden>
     <h3>What drives the prediction?</h3>
     <div class="controls"><label>Measure</label><div class="seg" data-target="explain-emotion"></div></div>
     <div id="chart-explain" class="chart" style="height:360px"></div>
-    <p class="note">Mean absolute SHAP contribution of each family of inputs to the final model, on 20,000 training
+    <p class="note">Mean absolute SHAP contribution of each family of inputs to the student model, on 20,000 training
       speeches. The larger the bar, the more the family moves the predicted score.</p>
   </div>
 </section>
@@ -192,6 +197,8 @@
   <div class="card">
     <ul>
       <li>Emotion scores come from text only: tone of voice, gestures and the room are invisible.</li>
+      <li>Without labels, the measure is anchored on an emotion lexicon and inherits its view of which words are
+        pleasant or agitated; agreement between the lexicon and the text model is evidence, not proof.</li>
       <li>French and English speeches are scored in their own language; part of any cross-country gap can come from the
         measurement, not the speakers.</li>
       <li>Topic tags rely on a fixed keyword dictionary (10 themes); most procedural interventions have no theme.</li>

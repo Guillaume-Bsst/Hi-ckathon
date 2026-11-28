@@ -128,7 +128,7 @@ def main() -> None:
     m.update({k: "\\textbf{??}" for k in missing})
     if run is not None and run["n_train"]:
         tile = {"score": f"r = {cv['valence_pearson']:.2f} / {cv['arousal_pearson']:.2f}",
-                "label": "out-of-sample correlation with the reference valence / arousal",
+                "label": "agreement of the text model with the lexicon, out of sample (valence / arousal)",
                 "cv": cv, "cv_by_source": run["cv_by_source"], "training_cost": run["training_cost"]}
         (DATA / "model.json").write_text(json.dumps(tile, separators=(",", ":")))
 
