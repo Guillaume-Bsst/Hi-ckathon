@@ -20,3 +20,4 @@ paper/*.out
 predictions.csv
 paper/figures/*.png
 paper/results.tex
+final.joblib.part*
