@@ -17,6 +17,9 @@ An emotion lexicon gives a first score for each speech. A text model, trained fr
 lexicon, learns to reproduce it from the original French or English text; the two agree at r = [0.95].
 We then trust the lexicon in long speeches and the text model in short ones, with a weight estimated from the data.
 No pre-trained model, about [40] minutes on one GPU, and 15 seconds to score 10,000 speeches on a laptop.
+For the contest scores we improved the starting point: a latent factor of punctuation and lexicon for arousal,
+neutral values for procedure formulas and clear ones for short interjections for valence; averaging it with the
+text model gives 0.33 for valence and 0.52 for arousal, against 0.29 and 0.13 for the raw lexicon.
 
 ## 1:20 to 2:10, what we found (speaker 3)
 

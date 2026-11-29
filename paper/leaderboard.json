@@ -1,12 +1,20 @@
 {
   "metric": "CCC",
-  "note": "Interim leaderboard scores read on HFactory (Lin's concordance correlation), typed in by hand. The submission family_lexicon_punctuation.csv carries the lexicon-family index in its valence column and the punctuation index in its arousal column.",
+  "note": "Interim leaderboard scores read on HFactory (Lin's concordance correlation), typed in by hand. family_lexicon_punctuation.csv carries the lexicon-family index in its valence column and the punctuation index in its arousal column. final_* are the submissions chosen for the final score: teacher + student average (blend.py).",
   "scores": {
     "lexicon_teacher_val": 0.29,
     "lexicon_teacher_aro": 0.13,
+    "lexicon_raw_val": 0.27,
     "affect_index_val": 0.26,
     "affect_index_aro": 0.33,
     "lexicon_family_val": 0.26,
-    "punctuation_aro": 0.45
+    "punctuation_aro": 0.45,
+    "latent_factor_val": 0.21,
+    "latent_factor_aro": 0.50,
+    "formulas_val": 0.32,
+    "student_val": 0.32,
+    "student_aro": 0.50,
+    "final_val": 0.33,
+    "final_aro": 0.52
   }
 }

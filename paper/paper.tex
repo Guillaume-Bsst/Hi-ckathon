@@ -47,9 +47,12 @@ between $T$ and $S$ decreases with $n$ ($k=\shrinkKVal$ for valence, $\shrinkKAr
 rescale the scores to the mean and standard deviation of the lexicon, because the leaderboard metric (CCC) also
 penalises a wrong spread.
 
-\textbf{Other indices.} We also tried simple averages of some of the given features, each with a sign chosen by hand
-(for example thanks $+$, confrontation $-$ for valence; exclamation marks $+$ for arousal), and compared them on the
-leaderboard.
+\textbf{Better teachers (leaderboard).} For arousal, a one-factor model fitted by maximum likelihood on about twenty
+lexicon and punctuation indicators, each with a sign fixed in advance, after removing length and chamber effects.
+For valence, the lexicon score corrected on formulaic speeches, where it reads one or two words of a translation:
+chairing formulas (``La parole est à\ldots'', ``Order.'') get a neutral value, short interjections (``Très bien !'',
+``C'est faux !'') a high or low one. The student learns each teacher (we also re-estimated the teachers' weights on
+the student, but they barely moved), and we submit the plain average of teacher and student, rescaled per chamber.
 
 \textbf{Frugality.} Training takes \trainMinutes\ minutes on one GPU (\trainGpuKwh\ kWh). Predicting 10\,000 speeches
 takes about 15 seconds on a CPU. We did not use any pre-trained model.
@@ -64,8 +67,11 @@ valence, $\cvAroR$ for arousal, out of fold). On the interim leaderboard (CCC), 
 \scoreLexiconTeacherVal\ for valence and \scoreLexiconTeacherAro\ for arousal, our feature average
 \scoreAffectIndexVal\ and \scoreAffectIndexAro, and an average of punctuation features only (exclamation and question
 marks, interruptions) gets \scorePunctuationAro\ for arousal. So the reference arousal seems to follow punctuation
-more than words. Our scores stay far from the best teams: without labels and without pre-trained models we could not
-do much better.
+more than words. The latent factor reaches \scoreLatentFactorAro\ for arousal and the formula corrections
+\scoreFormulasVal\ for valence. The student alone scores like its teacher, but they correlate at only 0.89, so their
+average does better: \scoreFinalVal\ for valence and \scoreFinalAro\ for arousal, our final submissions. Without labels, the
+student can only be as good as its teacher, so most of the gain comes from better teachers. (The figures below use
+the first measure.)
 
 \textbf{Comparing parliaments.} Figure~\ref{fig:parl} shows the gap of each chamber to the UK Commons. When we compare
 speeches with the same topic, period and length, the arousal gap of the National Assembly goes from \gapAroAsmRaw\ to

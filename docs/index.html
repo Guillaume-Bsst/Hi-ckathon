@@ -147,6 +147,14 @@
       a text model (TF-IDF + ridge, a small transformer trained from scratch, and XGBoost) to predict this score from
       the text without seeing the lexicon. For each speech we mix the two: long speeches mostly keep the lexicon score,
       short ones mostly use the text model. No pre-trained model is used.</p>
+    <p>For the contest leaderboard (CCC with the organisers' hidden reference) we then improved the teacher, still
+      without labels. For arousal, a latent factor of about twenty lexicon and punctuation indicators, fitted with
+      fixed signs. For valence, the lexicon score corrected on formulaic speeches: chairing and procedure formulas
+      (&laquo;&nbsp;La parole est à…&nbsp;&raquo;, &laquo;&nbsp;Order.&nbsp;&raquo;) get a neutral value, short
+      interjections (&laquo;&nbsp;Très bien&nbsp;!&nbsp;&raquo;, &laquo;&nbsp;C'est faux&nbsp;!&nbsp;&raquo;) a
+      clearly positive or negative one. A student model learns each teacher from the text, and the final score is
+      the average of teacher and student: 0.33 for valence and 0.52 for arousal, against 0.29 and 0.13 for the raw
+      lexicon. The charts above use the first version of the measure.</p>
   </div>
 </section>
 
