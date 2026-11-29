@@ -7,7 +7,7 @@
 #      random training speeches (passes.py);
 #   3. a last student, trained on the pass-2 teacher, predicts the test set (_student and _student_rescaled files);
 #   4. blend.py: average of teacher and student, rescaled per parliament.
-# About 15 min per target for 2 and 3 on a laptop GPU. NEURAL=--neural adds the transformer to the last student,
+# About 15 min per target for 2 and 3 on one GPU. NEURAL=--neural adds the transformer to the last student,
 # but on 8 GB of GPU memory its test prediction ran out of memory, and 870k rows overflow the text ridge.
 # Logs: artifacts/passes_logs/. Usage: bash run_passes.sh
 set -euo pipefail
