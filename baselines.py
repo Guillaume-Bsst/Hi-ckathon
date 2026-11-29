@@ -7,7 +7,9 @@
 - lexicon_shrunk: the teacher shrunk towards the corpus mean by empirical Bayes, i.e. the full method with a
   constant student, mapped back onto the teacher's scale. It shows what the student adds on top of shrinkage;
 - affect_index: equal-weight average of signed affect indicators (lexicon, framing, thanks, confrontation,
-  emphasis, exclamations...), on the teacher's scale (hickathon.weak.AffectIndex).
+  emphasis, exclamations...), on the teacher's scale (hickathon.weak.AffectIndex);
+- latent_factor: the same indicators (+ punctuation for arousal) weighted by a sign-constrained one-factor model,
+  length and parliament partialled out (hickathon.weak.LatentFactorTeacher).
 
 Example:
     python baselines.py
@@ -17,7 +19,8 @@ import numpy as np
 
 from hickathon import data
 from hickathon.config import ID, SUBMISSIONS_DIR
-from hickathon.weak import INDICATOR_SETS, AffectIndex, LexiconTeacher, fit_combiner, lexicon_hits
+from hickathon.weak import (INDICATOR_SETS, AffectIndex, LatentFactorTeacher, LexiconTeacher, fit_combiner,
+                            lexicon_hits)
 
 
 def main() -> None:
@@ -36,6 +39,12 @@ def main() -> None:
         preds[name] = AffectIndex(indicators=indicators).fit(train, y_train).scores(test)
         print(f"correlation of {name} with the teacher: "
               f"{[round(float(np.corrcoef(preds[name][:, j], taught[:, j])[0, 1]), 3) for j in range(2)]}")
+    latent = LatentFactorTeacher().fit(train, y_train)
+    preds["latent_factor"] = latent.scores(test)
+    for j, target in enumerate(["valence", "arousal"]):
+        print(f"latent factor, {target}:\n{latent.summary(j)}")
+    print(f"correlation of latent_factor with affect_index: "
+          f"{[round(float(np.corrcoef(preds['latent_factor'][:, j], preds['affect_index'][:, j])[0, 1]), 3) for j in range(2)]}")
     for name, pred in preds.items():
         print(f"{name}: mean {np.round(pred.mean(0), 4).tolist()}, std {np.round(pred.std(0), 4).tolist()}")
         data.write_submission(test.get_column(ID), pred, SUBMISSIONS_DIR / f"{name}.csv")

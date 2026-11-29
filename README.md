@@ -75,6 +75,45 @@ No pre-trained model and no label are used: every weight and vocabulary is learn
    lexicon words of the speech and `k` is estimated from how the teacher-student gap shrinks with `n`
    (empirical Bayes).
 
+## Leaderboard submissions (final)
+
+The final submissions (interim leaderboard, CCC: **valence 0.33, arousal 0.52**) use better teachers than the one
+above, then the teacher-student average. Still no label and no pre-trained model.
+
+```bash
+bash run_passes.sh   # about 35 min on one GPU; final files: submissions/{valence,arousal}_teacher_student_mean.csv
+```
+
+1. **Arousal teacher** (`LatentFactorTeacher`, `hickathon/weak.py`, written by `baselines.py` as `latent_factor.csv`):
+   a one-factor model fitted by maximum likelihood on about twenty lexicon and punctuation indicators, each loading
+   with a sign fixed in advance, after partialling out speech length and parliament. 0.50, against 0.13 for the
+   lexicon mean and 0.45 for punctuation alone.
+2. **Valence teacher** (`FormulaLexiconTeacher`, `hickathon/formulas.py`, written by `valence_variants.py` as
+   `valence_formulas.csv`): the lexicon teacher, corrected on formulaic speeches where the lexicon reads one or two
+   words of an English translation. Chairing and procedure formulas ("La parole est à…", "Défendu", "Order.",
+   "I ask unanimous consent…") get a neutral value; short approval or disapproval interjections ("Très bien !",
+   "C'est faux !", "Hear, hear!") are raised to the 95th or lowered to the 5th percentile. 0.32, against 0.29.
+3. **Passes** (`passes.py`): the student (TF-IDF ridge + XGBoost, 150k speeches, 5 folds) learns the teacher without
+   seeing any column the teacher reads; then the teacher's weights are re-estimated on the student's out-of-fold
+   predictions, with fixed signs and an anchor towards the start. In practice the teachers barely move (correlation
+   0.997 to 1.000 with their start). The student alone scores like its teacher (0.32 / 0.50).
+4. **Blend** (`blend.py`): teacher and student correlate at about 0.89 only, so their plain average (weights fixed at
+   1/2, not tuned on the leaderboard), put back on the teacher's mean and spread in each parliament, does better.
+
+| Submission | Valence | Arousal |
+|---|---|---|
+| lexicon teacher | 0.29 | 0.13 |
+| lexicon without the negation correction | 0.27 | |
+| feature average (`affect_index`) | 0.26 | 0.33 |
+| punctuation index | | 0.45 |
+| latent factor | 0.21 | 0.50 |
+| lexicon + formula corrections | 0.32 | |
+| student of the above teachers | 0.32 | 0.50 |
+| **teacher + student average** | **0.33** | **0.52** |
+
+The figures of the analysis below and of the paper use the first measure (lexicon teacher + student + empirical
+Bayes).
+
 ## Analysis (societal question: comparing parliaments)
 
 ```bash
@@ -88,8 +127,12 @@ The web page is `docs/index.html` (served by GitHub Pages from `docs/`).
 
 ```
 hickathon/   library code (data loading, features, themes, models, metrics, analysis helpers)
-train.py     cross-validation, final fit, leaderboard submission
-baselines.py lexicon-only submissions (no training)
+train.py     cross-validation, final fit, leaderboard submission (first measure)
+baselines.py lexicon-only and latent-factor submissions (no training)
+valence_variants.py  valence teacher corrected on formulaic speeches
+passes.py    teacher <-> student passes, student submissions
+blend.py     final submissions: teacher + student average
+run_passes.sh  the whole final pipeline
 predict.py   preprocessing + inference on new speeches
 demo.ipynb   live check notebook
 analysis/    corpus building and aggregation for the societal question

@@ -39,18 +39,20 @@ def add_engineered(df: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def tabular_columns(df: pl.DataFrame, transcription_blind: bool = False, lexicon_blind: bool = False) -> list[str]:
+def tabular_columns(df: pl.DataFrame, transcription_blind: bool = False, lexicon_blind: bool = False,
+                    hidden: tuple[str, ...] = ()) -> list[str]:
     """Columns fed to the models (companion measures + engineered ones).
 
     transcription_blind drops punctuation and stage-direction signals; lexicon_blind drops the NRC lexicon measures,
-    which are the inputs of the weak-supervision teacher (see hickathon.weak)."""
+    which are the inputs of the weak-supervision teacher (see hickathon.weak); hidden drops any other column, e.g.
+    the indicators of a latent-factor teacher."""
     from .weak import lexicon_columns
 
     engineered = ["year", "month", "year_frac", "is_french", "n_chars_raw", "n_exclamations", "n_questions"]
     engineered += [f"is_{s}" for s in SOURCES] + list(load_dictionary())
     base = [c for c in feature_columns(df) if c not in engineered]
     columns = base + engineered
-    drop = set()
+    drop = set(hidden)
     if transcription_blind:
         drop |= set(transcription_columns(columns))
     if lexicon_blind:

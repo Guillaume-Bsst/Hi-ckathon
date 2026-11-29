@@ -62,7 +62,13 @@ class TextStage:
 
         X = self.vectorizer.fit_transform(texts)
         oof = np.zeros_like(y, dtype=np.float32)
-        gpu = GpuRidge(X) if torch.cuda.is_available() else None
+        gpu = None
+        if torch.cuda.is_available():
+            try:
+                gpu = GpuRidge(X)
+            except torch.cuda.OutOfMemoryError:  # the whole TF-IDF matrix does not fit in video memory
+                release_gpu_memory()
+                print("  TF-IDF matrix too large for the GPU: ridge on the CPU", flush=True)
         for k, (tr, va) in enumerate(folds):
             coef, b = gpu.fit(y, tr, self.alpha) if gpu else self._cpu_ridge(X[tr], y[tr])
             oof[va] = X[va] @ coef + b
@@ -113,6 +119,7 @@ class EmotionModel:
     use_neural: bool = False
     transcription_blind: bool = False
     lexicon_blind: bool = False
+    hidden_columns: tuple[str, ...] = ()
     neural_epochs: int = 4
     pretrain_epochs: int = 0
     n_folds: int = 5
@@ -139,7 +146,7 @@ class EmotionModel:
         pre-training of the transformer, when pretrain_epochs > 0."""
         t0 = time.time()
         df = add_engineered(df)
-        self.columns = tabular_columns(df, self.transcription_blind, self.lexicon_blind)
+        self.columns = tabular_columns(df, self.transcription_blind, self.lexicon_blind, self.hidden_columns)
         folds = make_folds(len(df), self.n_folds, self.seed)
         texts = self._texts(df)
         text_oof = None
